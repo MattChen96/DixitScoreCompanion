@@ -670,7 +670,14 @@
           (idx + 1) +
           '</span><span class="narrator-name">' +
           escapeHtml(p.nickname) +
-          '</span><span class="drag-handle">&#9776;</span></li>'
+          '</span>' +
+          (isHostPlayer
+            ? '<span class="move-btns">' +
+              '<button type="button" class="ghost move-btn" data-move="up" aria-label="Sposta su">&#9650;</button>' +
+              '<button type="button" class="ghost move-btn" data-move="down" aria-label="Sposta giù">&#9660;</button>' +
+              '</span>'
+            : '') +
+          '<span class="drag-handle">&#9776;</span></li>'
         );
       })
       .join("");
@@ -689,6 +696,7 @@
 
     if (isHostPlayer) {
       attachDragListeners();
+      attachMoveButtons();
       $('btn-confirm-order').onclick = function () {
         confirmNarratorOrder();
       };
@@ -730,6 +738,37 @@
     list.addEventListener('dragend', function (e) {
       if (draggedItem) draggedItem.classList.remove('dragging');
       draggedItem = null;
+      refreshMoveButtons(list);
+    });
+  }
+
+  // Pulsanti su/giù per ordinare col tocco (il drag HTML5 non funziona su mobile).
+  function refreshMoveButtons(list) {
+    var items = list.querySelectorAll('.narrator-item');
+    items.forEach(function (item, idx) {
+      var rank = item.querySelector('.narrator-rank');
+      if (rank) rank.textContent = idx + 1;
+      var up = item.querySelector('[data-move="up"]');
+      var down = item.querySelector('[data-move="down"]');
+      if (up) up.disabled = idx === 0;
+      if (down) down.disabled = idx === items.length - 1;
+    });
+  }
+
+  function attachMoveButtons() {
+    var list = $('narrator-list');
+    if (!list) return;
+    refreshMoveButtons(list);
+    list.addEventListener('click', function (e) {
+      var btn = e.target.closest('.move-btn');
+      if (!btn || btn.disabled) return;
+      var item = btn.closest('.narrator-item');
+      if (btn.getAttribute('data-move') === 'up') {
+        if (item.previousElementSibling) list.insertBefore(item, item.previousElementSibling);
+      } else if (item.nextElementSibling) {
+        list.insertBefore(item.nextElementSibling, item);
+      }
+      refreshMoveButtons(list);
     });
   }
 

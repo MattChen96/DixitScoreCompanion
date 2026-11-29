@@ -92,6 +92,11 @@ NOVITA' PER I GIOCATORI
    - A ogni cambio di schermata il numero torna nascosto.
    - Anche l'etichetta "(yours)" nella griglia di voto mostra "••".
 
+13. Ordine dei narratori da telefono
+   - Nella schermata dell'ordine l'host ha ora i pulsanti ▲ e ▼ su ogni
+     giocatore: da telefono il trascinamento non funzionava.
+   - Il trascinamento da computer resta disponibile.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.

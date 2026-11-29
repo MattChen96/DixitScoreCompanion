@@ -118,6 +118,14 @@ frontend/app.js
 docs/CURRENT_STATE.md
   - Descritto il comportamento del banner nascosto.
 
+== Fix ordine narratori da mobile ==
+frontend/app.js
+  - renderNarratorOrdering: per l'host ogni riga ha i pulsanti ▲ ▼ (il drag
+    HTML5 non funziona col tocco). Nuove funzioni refreshMoveButtons() e
+    attachMoveButtons(); il dragend aggiorna anche lo stato dei pulsanti.
+frontend/index.html
+  - Stili .move-btns / .move-btn (area di tocco 2.75rem).
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md
