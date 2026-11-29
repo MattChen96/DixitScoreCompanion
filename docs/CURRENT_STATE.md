@@ -129,15 +129,21 @@ bonus points.
 
 ### 3.2 How points are displayed
 
-* `SCORING` renders a **unified scoring panel** showing both base and
-  bonus points in visually separated sections:
-  - **Base points section**: `nickname +N` rows sorted by delta descending
-  - **Bonus points section**: `nickname +N` rows sorted by delta descending
-  - Players with a zero delta are shown dimmed in each section
+* `SCORING` renders a **unified scoring table**, one row per player, sorted by
+  points gained this round (base + bonus) descending:
+  - Name, then three narrow colored columns: **start** (grey), **base**
+    (blue), **bonus** (amber), explained by a one-line legend
+  - Start points = `score − base − bonus`, computed client-side
+  - Zero deltas are shown dimmed; the current player's row is highlighted
   - (`frontend/app.js:renderScoring()`)
-* Both sections show only numbers — no explanation of the scoring rules.
+* The table shows only numbers — no explanation of the scoring rules.
 * `LEADERBOARD` renders sorted cumulative totals
-  (`frontend/app.js:renderLeaderboard`).
+  (`frontend/app.js:renderLeaderboard`). Each row starts with the position
+  (larger; ties share it), then, left of the name, a small arrow showing the
+  position change this round: ▲ green / ▼ red with the number of positions,
+  "–" if unchanged. Positions are computed client-side from the previous
+  scores (`score − last_base_delta − last_bonus_delta`); equal scores share
+  the position (1,1,1,4,4,6,7,7). The current player's row is highlighted.
 * `REVEAL_NARRATOR` and `NEXT_ROUND` render a generic "Host advances
   when ready" panel.
 * The host sees a Continue button (enabled when `next_phase` is in

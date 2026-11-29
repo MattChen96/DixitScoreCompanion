@@ -118,9 +118,9 @@ Entered when a player taps a card in the vote grid.
 
 | Server phase        | UI rendering (implemented) |
 |---------------------|------------------------------|
-| `REVEAL_VOTES`      | `renderRevealVotes` — per-player vote list; narrator’s card is not shown as a vote. |
+| `REVEAL_VOTES`      | `renderRevealVotes` — one block per card (ascending) with its voters stacked; narrator does not vote and their card is not highlighted. |
 | `REVEAL_NARRATOR`   | `renderHostContinue` — generic "host advances when ready" (physical table reveal). |
-| `SCORING`           | `renderScoring()` — unified view with base and bonus points in separate sections. |
+| `SCORING`           | `renderScoring()` — unified table with start, base and bonus points in colored columns (with legend), sorted by points gained. |
 | `LEADERBOARD`       | `renderLeaderboard` — sorted cumulative `Player.score` totals.  |
 | `NEXT_ROUND`        | `renderHostContinue` — generic "host advances when ready".   |
 

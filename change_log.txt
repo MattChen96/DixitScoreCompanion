@@ -1,7 +1,7 @@
 DIXIT SCORE COMPANION - CHANGE LOG
 Branch: feature/general-improvement
 
-== Fix: QR code verso localhost ==
+== 1. Fix: QR code verso localhost ==
 backend/services/game_service.py
   - _generate_qr_code(game_id, base_url=None): usa base_url se presente,
     altrimenti DIXIT_APP_DOMAIN (fallback localhost).
@@ -9,14 +9,14 @@ backend/services/game_service.py
 backend/routes/game.py
   - /create_game passa request.base_url al service.
 
-== Pulsante Leave ==
+== 2. Pulsante Leave ==
 frontend/index.html
   - Stile #btn-leave: piccolo, senza bordo, centrato, piu' margine sopra.
 frontend/app.js
   - Listener in capture su #btn-leave: confirm() prima di uscire (nessuna
     modifica ai ~25 onclick esistenti).
 
-== Salta / Rimuovi giocatore ==
+== 3. Salta / Rimuovi giocatore ==
 backend/models/game.py
   - Player.skipped (azzerato a ogni round).
 backend/services/game_service.py
@@ -35,7 +35,7 @@ frontend/app.js, frontend/index.html
   - Menu "Gestisci giocatori" (#host-tools); il giocatore rimosso viene
     riportato alla schermata iniziale.
 
-== Co-host, cessione e passaggio automatico host ==
+== 4. Co-host, cessione e passaggio automatico host ==
 backend/models/game.py
   - Game.cohost_ids (lista), previous_host_id, host_check_deadline.
 backend/services/game_service.py
@@ -59,7 +59,7 @@ frontend/app.js
 frontend/index.html
   - Contenitori #host-tools e #overlay con relativo CSS.
 
-== Nickname: limite e doppioni ==
+== 5. Nickname: limite e doppioni ==
 backend/routes/game.py
   - NicknameField: max_length da 40 a 16.
 backend/services/game_service.py
@@ -68,7 +68,7 @@ backend/services/game_service.py
 frontend/app.js
   - maxlength="16" sui due input nickname (crea e entra).
 
-== Rientro via QR generato dall'host ==
+== 6. Rientro via QR generato dall'host ==
 backend/services/game_service.py
   - create_rejoin_code, claim_rejoin_code, generate_rejoin_qr,
     _purge_expired_rejoin_codes; REJOIN_TTL_S = 300.
@@ -86,14 +86,14 @@ frontend/app.js
   - boot(): gestisce /rejoin/{code} chiamando /claim_rejoin e sostituendo la
     sessione locale; lo scanner interno riconosce i QR di rientro.
 
-== Menu giocatori con tre puntini ==
+== 7. Menu giocatori con tre puntini ==
 frontend/app.js
   - renderHostTools: riga = nome + tag + pulsante ⋮; azioni espanse sotto la
     riga (state.hostMenuId, un solo menu aperto, chiuso dopo l'azione).
 frontend/index.html
   - Nuove regole CSS .host-tools-player / -head / -pname / -more / -actions.
 
-== ID stanza in alto a destra ==
+== 8. ID stanza in alto a destra ==
 frontend/index.html
   - Nuovo #room-id con regola .room-id (position: absolute, 0.65rem,
     monospace, colore --muted); body con position: relative.
@@ -101,13 +101,13 @@ frontend/app.js
   - renderRoomId(): mostra "Stanza <state.gameId>" o nasconde l'elemento;
     chiamata in render() dopo renderPhasePill().
 
-== Ruolo del narratore a inizio round ==
+== 9. Ruolo del narratore a inizio round ==
 frontend/app.js
   - renderDeclarationStep: roleBanner ("You are the storyteller" per il
     narratore, "The storyteller is <nickname>" per gli altri) mostrato sopra
     la griglia carte e nella schermata "Your declared card". Stili inline.
 
-== Carta giocata nascosta di default ==
+== 10. Carta giocata nascosta di default ==
 frontend/app.js
   - Nuovi helper syncBannerScreen(), declaredCardBanner(), bindCardToggle():
     banner della carta giocata con numero nascosto ("••") e icona occhio per
@@ -118,7 +118,7 @@ frontend/app.js
 docs/CURRENT_STATE.md
   - Descritto il comportamento del banner nascosto.
 
-== Fix ordine narratori da mobile ==
+== 11. Fix ordine narratori da mobile ==
 frontend/app.js
   - renderNarratorOrdering: per l'host ogni riga ha i pulsanti ▲ ▼ (il drag
     HTML5 non funziona col tocco). Nuove funzioni refreshMoveButtons() e
@@ -126,7 +126,7 @@ frontend/app.js
 frontend/index.html
   - Stili .move-btns / .move-btn (area di tocco 2.75rem).
 
-== Pannello classifica ==
+== 12. Pannello classifica ==
 frontend/index.html
   - Nuovo pulsante #btn-leaderboard (.lb-btn, area di tocco --tap) sotto l'ID
     stanza; regola #overlay .lb-list (max-height 60vh, scroll).
@@ -139,12 +139,44 @@ frontend/app.js
 docs/APP_STATE.md
   - Descritto il pannello classifica.
 
-== Documentazione ==
+== 13. Schermata voti per numero di carta ==
+frontend/app.js
+  - renderRevealVotes(): un blocco per ogni carta sul tavolo (cards_on_table,
+    ripiego su card_range), in ordine crescente: numero grande a sinistra,
+    votanti impilati a destra, "-" se nessun voto. Il narratore non compare.
+frontend/index.html
+  - Nuove classi .reveal-block, .reveal-num, .reveal-voters, .reveal-voter.
+docs/APP_STATE.md, docs/GAME_FLOW.md
+  - Descrizione della schermata aggiornata.
+
+== 14. Tabella punti del round ==
+frontend/app.js
+  - renderScoring(): una sola tabella con colonne Inizio (grigio), Base (blu)
+    e Bonus (ambra) e legenda; ordinata per punti guadagnati; riga del proprio
+    giocatore evidenziata. Inizio = score - base - bonus (calcolato nel client).
+frontend/index.html
+  - Nuove classi .pts-legend, .pts-row, .pts-name, .pts-cell.
+docs/CURRENT_STATE.md, docs/APP_STATE.md, docs/GAME_FLOW.md
+  - Descrizione della schermata aggiornata.
+
+== 15. Classifica: posizione, frecce e riga evidenziata ==
+frontend/app.js
+  - Nuova sharedRanks(): posizioni con parita' condivisa (1,1,1,4,4,6...).
+  - renderLeaderboard(): a sinistra del nome posizione (piu' grande) e freccia
+    verde/rossa con numero di posizioni guadagnate/perse ("-" se invariata);
+    la posizione precedente usa score - last_base_delta - last_bonus_delta.
+    La riga del proprio giocatore ha la classe "me".
+frontend/index.html
+  - Nuove classi .rank-pos, .rank-move (up/down/same) e .score-row.me.
+docs/CURRENT_STATE.md
+  - Descrizione della classifica aggiornata.
+
+== 16. Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md
   - Aggiornati per QR code, salta/rimuovi, ruoli host e failover.
   - Aggiornati anche per limite nickname 16, doppioni, rientro via QR
     (API_SPECS 1.3.3) e menu a tre puntini.
 
-== File aggiunti ==
+== 17. File aggiunti ==
 release_note.txt, change_log.txt

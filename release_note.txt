@@ -104,6 +104,25 @@ NOVITA' PER I GIOCATORI
      tocco fuori lo chiude.
    - Il gioco non si ferma e i punteggi si aggiornano in tempo reale.
 
+15. Schermata dei voti per numero di carta
+   - Dopo il voto vedi un blocco per ogni carta, in ordine, con il numero
+     grande a sinistra e i giocatori che l'hanno votata a destra, uno sotto
+     l'altro.
+   - Le carte senza voti mostrano "-".
+   - Il tuo nome e' evidenziato.
+
+16. Tabella dei punti del round
+   - Una sola tabella: nome, punti di partenza (grigio), punti base (blu) e
+     punti bonus (ambra), con una legenda dei colori.
+   - L'ordine e' per punti guadagnati nel round; la tua riga e' evidenziata.
+
+17. Classifica con posizioni e frecce
+   - Ogni riga mostra la posizione; a parita' di punti la posizione e'
+     condivisa (1, 1, 1, 4...).
+   - Una freccia verde (su) o rossa (giu) con un numero indica di quante
+     posizioni sei salito o sceso nel round; "-" se sei rimasto fermo.
+   - La tua riga e' evidenziata.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.

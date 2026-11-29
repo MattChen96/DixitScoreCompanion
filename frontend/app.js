@@ -1680,38 +1680,36 @@
     var game = state.game;
     var narratorId = game.narrator_id;
 
-    var rows = game.players
-      .map(function (p) {
-        var isMe = p.id === state.playerId;
-        var isNarrator = p.id === narratorId;
+    // One block per card on the table (ascending), with its voters stacked.
+    // The narrator does not vote and their card is not revealed until
+    // REVEAL_NARRATOR, so no card is highlighted here.
+    var cards = (game.cards_on_table || []).slice();
+    if (cards.length === 0) {
+      var range = cardRange();
+      for (var n = range.min; n <= range.max; n++) cards.push(n);
+    }
+    cards.sort(function (a, b) { return a - b; });
 
-        var nameParts = escapeHtml(p.nickname);
-        if (isNarrator) nameParts += ' <span class="muted">(storyteller)</span>';
-        if (isMe) nameParts += ' <span class="muted">(you)</span>';
-
-        var pills;
-        if (isNarrator) {
-          // Narrator's card is not revealed until REVEAL_NARRATOR.
-          pills = '<span class="muted">—</span>';
-        } else {
-          var votes = p.votes || [];
-          if (votes.length === 0) {
-            pills = '<span class="muted">—</span>';
-          } else {
-            pills = votes
-              .map(function (c) {
-                return '<span class="reveal-pill' + (isMe ? " my-vote" : "") + '">' +
-                  escapeHtml(String(c)) + "</span>";
-              })
-              .join("");
-          }
-        }
+    var rows = cards
+      .map(function (card) {
+        var voters = game.players
+          .filter(function (p) {
+            return p.id !== narratorId && (p.votes || []).indexOf(card) !== -1;
+          })
+          .map(function (p) {
+            var isMe = p.id === state.playerId;
+            return '<span class="reveal-voter' + (isMe ? " my-vote" : "") + '">' +
+              escapeHtml(p.nickname) +
+              (isMe ? ' <span class="muted">(you)</span>' : "") + "</span>";
+          })
+          .join("");
+        if (!voters) voters = '<span class="muted">—</span>';
 
         return (
-          '<div class="reveal-row"><span>' +
-          nameParts +
-          '</span><span class="reveal-pills">' +
-          pills +
+          '<div class="reveal-block"><span class="reveal-num">' +
+          escapeHtml(String(card)) +
+          '</span><span class="reveal-voters">' +
+          voters +
           "</span></div>"
         );
       })
@@ -1756,53 +1754,40 @@
     var baseDeltas = game.last_base_delta || {};
     var bonusDeltas = game.last_bonus_delta || {};
 
-    // Build base points section
-    var baseRows = game.players
+    // One row per player: start points, base gained, bonus gained.
+    // Start = current score minus this round's deltas (computed client-side).
+    function ptsCell(cls, value, signed) {
+      var txt = signed && value > 0 ? "+" + value : String(value);
+      return '<span class="pts-cell ' + cls + (signed && value === 0 ? " zero" : "") +
+        '">' + txt + "</span>";
+    }
+    var pointsRows = game.players
       .slice()
       .sort(function (a, b) {
-        var da = baseDeltas[a.id] || 0;
-        var db = baseDeltas[b.id] || 0;
-        return db - da || a.id.localeCompare(b.id);
+        var ga = (baseDeltas[a.id] || 0) + (bonusDeltas[a.id] || 0);
+        var gb = (baseDeltas[b.id] || 0) + (bonusDeltas[b.id] || 0);
+        return gb - ga || a.id.localeCompare(b.id);
       })
       .map(function (p) {
-        var delta = baseDeltas[p.id] || 0;
-        var name = escapeHtml(p.nickname) + (p.id === state.playerId ? " (you)" : "");
-        var pts = (delta > 0 ? "+" : "") + delta;
+        var base = baseDeltas[p.id] || 0;
+        var bonus = bonusDeltas[p.id] || 0;
+        var isMe = p.id === state.playerId;
         return (
-          '<div class="score-row"><span>' +
-          name +
-          "</span><strong" +
-          (delta === 0 ? ' class="muted"' : ' class="keyword"') +
-          ">" +
-          pts +
-          "</strong></div>"
+          '<div class="pts-row' + (isMe ? " me" : "") + '"><span class="pts-name">' +
+          escapeHtml(p.nickname) + (isMe ? " (you)" : "") + "</span>" +
+          ptsCell("start", p.score - base - bonus, false) +
+          ptsCell("base", base, true) +
+          ptsCell("bonus", bonus, true) +
+          "</div>"
         );
       })
       .join("");
 
-    // Build bonus points section
-    var bonusRows = game.players
-      .slice()
-      .sort(function (a, b) {
-        var da = bonusDeltas[a.id] || 0;
-        var db = bonusDeltas[b.id] || 0;
-        return db - da || a.id.localeCompare(b.id);
-      })
-      .map(function (p) {
-        var delta = bonusDeltas[p.id] || 0;
-        var name = escapeHtml(p.nickname) + (p.id === state.playerId ? " (you)" : "");
-        var pts = (delta > 0 ? "+" : "") + delta;
-        return (
-          '<div class="score-row"><span>' +
-          name +
-          "</span><strong" +
-          (delta === 0 ? ' class="muted"' : ' class="keyword"') +
-          ">" +
-          pts +
-          "</strong></div>"
-        );
-      })
-      .join("");
+    var pointsLegend =
+      '<div class="pts-legend">' +
+      '<span><i class="pts-dot start"></i>Inizio</span>' +
+      '<span><i class="pts-dot base"></i>Base</span>' +
+      '<span><i class="pts-dot bonus"></i>Bonus</span></div>';
 
     var canNext = isHost() && actions().indexOf("next_phase") !== -1;
     var hostBtn = isHost()
@@ -1814,12 +1799,9 @@
     $("main").innerHTML =
       '<div class="panel">' +
       '<div class="scoring-section">' +
-      '<p class="muted">Base points this round</p>' +
-      baseRows +
-      '</div>' +
-      '<div class="scoring-section">' +
-      '<p class="muted">Bonus points this round</p>' +
-      bonusRows +
+      '<p class="muted">Points this round</p>' +
+      pointsLegend +
+      pointsRows +
       '</div>' +
       hostBtn +
       '<button type="button" class="ghost" id="btn-leave">Leave</button></div>';
@@ -1881,7 +1863,35 @@
     }
   }
 
+  // Position per player id; equal scores share the position (1,1,1,4,4,6,7,7).
+  function sharedRanks(players, scoreOf) {
+    var sorted = players.slice().sort(function (a, b) {
+      return scoreOf(b) - scoreOf(a);
+    });
+    var ranks = {};
+    sorted.forEach(function (p, i) {
+      ranks[p.id] =
+        i > 0 && scoreOf(p) === scoreOf(sorted[i - 1]) ? ranks[sorted[i - 1].id] : i + 1;
+    });
+    return ranks;
+  }
+
   function renderLeaderboard() {
+    var baseDeltas = state.game.last_base_delta || {};
+    var bonusDeltas = state.game.last_bonus_delta || {};
+    // Previous scores = current minus this round's deltas (computed client-side).
+    var prevRanks = sharedRanks(state.game.players, function (p) {
+      return p.score - (baseDeltas[p.id] || 0) - (bonusDeltas[p.id] || 0);
+    });
+    var currRanks = sharedRanks(state.game.players, function (p) {
+      return p.score;
+    });
+    function rankMove(p) {
+      var change = prevRanks[p.id] - currRanks[p.id];
+      if (change > 0) return '<span class="rank-move up">▲ ' + change + "</span>";
+      if (change < 0) return '<span class="rank-move down">▼ ' + -change + "</span>";
+      return '<span class="rank-move same">–</span>';
+    }
     var rows = state.game.players
       .slice()
       .sort(function (a, b) {
@@ -1889,7 +1899,9 @@
       })
       .map(function (p) {
         return (
-          '<div class="score-row"><span>' +
+          '<div class="score-row' + (p.id === state.playerId ? " me" : "") + '"><span>' +
+          '<span class="rank-pos">' + currRanks[p.id] + "</span>" +
+          rankMove(p) +
           escapeHtml(p.nickname) +
           (p.id === state.playerId ? " (you)" : "") +
           "</span><strong class=\"keyword\">" +

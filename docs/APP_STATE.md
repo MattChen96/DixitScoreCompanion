@@ -489,9 +489,11 @@ mutations are synchronous and short.
   and the room is notified via `game_error` / `duplicate_cards`. Players then
   replay their cards from scratch. The same guard runs defensively in
   `next_phase` for the PLAY_CARDS → VOTE transition.
-* **Frontend** (`frontend/app.js` `render()`): `REVEAL_VOTES` shows a per-player
-  vote list; `SCORE_BASE` / `SCORE_BONUS` use `last_base_delta` /
-  `last_bonus_delta` panels; `LEADERBOARD` shows cumulative scores;
+* **Frontend** (`frontend/app.js` `render()`): `REVEAL_VOTES` shows one block per
+  card on the table (ascending, big number on the left, voters stacked on the
+  right, "—" if none); `SCORING` shows one table (start / base /
+  bonus colored columns, legend, own row highlighted) built from `score`,
+  `last_base_delta` and `last_bonus_delta`; `LEADERBOARD` shows cumulative scores;
   `REVEAL_NARRATOR` and `NEXT_ROUND` use a generic "host continues" panel
   (physical table handles the real reveal / round wrap-up between those).
 * **Host continues** are enabled when `next_phase` appears in
