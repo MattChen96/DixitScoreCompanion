@@ -431,6 +431,12 @@ mutations are synchronous and short.
   player for the current round (`POST /skip_player`, `Player.skipped`, reset at
   round reset) or **remove** them for the whole game (`POST /remove_player`).
   The heartbeat task never deletes players.
+* **Leaderboard panel.** In `TURN_SUBMISSION`, `REVEAL_VOTES`, `SCORING`,
+  `REVEAL_NARRATOR` and `NEXT_ROUND` a 🏆 button (top right, under the room ID)
+  opens a small overlay panel "Classifica" with players sorted by score. "Indietro"
+  or a tap on the backdrop closes it. UI-only (`state.leaderboardOpen`): no
+  server call, the game phase is untouched, and scores refresh live. The host
+  "leave chooser" and "Sei ancora qui?" overlays take priority over it.
 * **Host player menu.** In "Gestisci giocatori" each player row shows the name,
   tags and a ⋮ button; tapping it expands the list of actions (co-host, make
   host, QR rientro, skip, remove) under that row, one player at a time

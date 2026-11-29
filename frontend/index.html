@@ -40,6 +40,20 @@
       letter-spacing: 0.04em;
       color: var(--muted);
     }
+    .lb-btn {
+      position: absolute;
+      top: max(36px, calc(env(safe-area-inset-top) + 24px));
+      right: max(16px, env(safe-area-inset-right));
+      min-width: var(--tap);
+      min-height: var(--tap);
+      padding: 0;
+      border: 1px solid #333a44;
+      border-radius: var(--radius);
+      background: transparent;
+      font-size: 1.3rem;
+      cursor: pointer;
+    }
+    #overlay .lb-list { max-height: 60vh; overflow-y: auto; }
     h1 {
       font-size: 1.5rem;
       font-weight: 700;
@@ -464,6 +478,7 @@
 </head>
 <body>
   <div id="room-id" class="room-id hidden"></div>
+  <button type="button" id="btn-leaderboard" class="lb-btn hidden" aria-label="Classifica">🏆</button>
   <h1>Dixit companion</h1>
   <div id="phase-pill" class="phase-pill hidden"></div>
   <main id="main"></main>

@@ -97,6 +97,13 @@ NOVITA' PER I GIOCATORI
      giocatore: da telefono il trascinamento non funzionava.
    - Il trascinamento da computer resta disponibile.
 
+14. Classifica durante la partita
+   - Nelle schermate di gioco (turno, rivelazione voti, punteggi) c'e' un
+     tasto 🏆 in alto a destra, sotto l'ID della stanza.
+   - Apre un piccolo pannello con la classifica attuale; "Indietro" o un
+     tocco fuori lo chiude.
+   - Il gioco non si ferma e i punteggi si aggiornano in tempo reale.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.

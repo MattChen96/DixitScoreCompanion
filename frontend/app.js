@@ -2150,6 +2150,57 @@
       });
   }
 
+  // Phases in which the leaderboard panel can be opened (LEADERBOARD itself already shows it).
+  var LEADERBOARD_BTN_PHASES = [
+    "TURN_SUBMISSION", "REVEAL_VOTES", "SCORING", "REVEAL_NARRATOR", "NEXT_ROUND",
+  ];
+
+  function canShowLeaderboardPanel() {
+    return !!(state.gameId && state.playerId && state.game &&
+      LEADERBOARD_BTN_PHASES.indexOf(state.game.phase) !== -1);
+  }
+
+  function renderLeaderboardButton() {
+    var btn = $("btn-leaderboard");
+    if (!canShowLeaderboardPanel()) state.leaderboardOpen = false;
+    btn.classList.toggle("hidden", !canShowLeaderboardPanel());
+    btn.onclick = function () {
+      state.leaderboardOpen = true;
+      renderOverlay();
+    };
+  }
+
+  function renderLeaderboardPanel(el) {
+    var rows = state.game.players
+      .slice()
+      .sort(function (a, b) {
+        return b.score - a.score || a.id.localeCompare(b.id);
+      })
+      .map(function (p) {
+        return (
+          '<div class="score-row"><span>' +
+          escapeHtml(p.nickname) +
+          (p.id === state.playerId ? " (you)" : "") +
+          '</span><strong class="keyword">' +
+          p.score +
+          "</strong></div>"
+        );
+      })
+      .join("");
+    el.innerHTML =
+      '<div class="overlay-panel"><p><strong>Classifica</strong></p>' +
+      '<div class="lb-list">' + rows + "</div>" +
+      '<button type="button" data-act="close-lb">Indietro</button></div>';
+    el.className = "overlay";
+    el.onclick = function (ev) {
+      var b = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+      if (b || ev.target === el) {
+        state.leaderboardOpen = false;
+        renderOverlay();
+      }
+    };
+  }
+
   function renderOverlay() {
     var el = $("overlay");
     var g = state.game;
@@ -2194,6 +2245,8 @@
         var b = ev.target.closest ? ev.target.closest("button[data-act]") : null;
         if (b && b.getAttribute("data-act") === "alive") hostToolAction("/host_alive", {});
       };
+    } else if (state.leaderboardOpen && canShowLeaderboardPanel()) {
+      renderLeaderboardPanel(el);
     } else {
       el.className = "hidden";
       el.innerHTML = "";
@@ -2204,6 +2257,7 @@
   function render() {
     renderPhasePill();
     renderRoomId();
+    renderLeaderboardButton();
     renderHostTools();
     renderOverlay();
     if (!state.gameId || !state.playerId) {

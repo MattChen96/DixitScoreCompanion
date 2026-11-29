@@ -126,6 +126,19 @@ frontend/app.js
 frontend/index.html
   - Stili .move-btns / .move-btn (area di tocco 2.75rem).
 
+== Pannello classifica ==
+frontend/index.html
+  - Nuovo pulsante #btn-leaderboard (.lb-btn, area di tocco --tap) sotto l'ID
+    stanza; regola #overlay .lb-list (max-height 60vh, scroll).
+frontend/app.js
+  - Nuove funzioni canShowLeaderboardPanel(), renderLeaderboardButton(),
+    renderLeaderboardPanel(); costante LEADERBOARD_BTN_PHASES.
+  - renderOverlay(): nuovo ramo per il pannello (dopo leave chooser e
+    "Sei ancora qui?"); render() chiama renderLeaderboardButton().
+  - Stato solo client state.leaderboardOpen, nessuna chiamata al server.
+docs/APP_STATE.md
+  - Descritto il pannello classifica.
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md
