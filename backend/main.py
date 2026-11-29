@@ -57,6 +57,16 @@ def serve_join(game_id: str):
     return FileResponse(_FRONTEND_DIR / "index.html")
 
 
+@app.get("/rejoin/{code}")
+def serve_rejoin(code: str):
+    """Deep-link entry point embedded in host-generated rejoin QR codes.
+
+    The frontend reads the path at startup and redeems the code through
+    POST /claim_rejoin. Serving the page does NOT consume the code.
+    """
+    return FileResponse(_FRONTEND_DIR / "index.html")
+
+
 @app.get("/app.js")
 def serve_app_js():
     return FileResponse(

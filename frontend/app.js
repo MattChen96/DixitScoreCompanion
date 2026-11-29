@@ -24,6 +24,8 @@
     newRoomCode: null,
     newQrCode: null,       // base64 PNG data URI returned by /create_game
     _pendingJoinId: null,  // game_id extracted from /join/{id} deep-link URL
+    rejoinInfo: null,      // host-only: {nick, qr, url, expiresAt} of the last rejoin QR
+    hostMenuId: null,      // host-only: id of the player whose ⋮ action list is open
     _qrStream: null,       // active MediaStream while QR scanner is open
     reconnectTimer: null,
     pingTimer: null,
@@ -423,7 +425,7 @@
       '<div class="panel">' +
       '<h2 style="font-size:1rem;margin:0 0 0.75rem">Crea nuova partita</h2>' +
       '<label>Nickname</label>' +
-      '<input type="text" id="create-nick" maxlength="40" autocomplete="nickname" />' +
+      '<input type="text" id="create-nick" maxlength="16" autocomplete="nickname" />' +
       '<p style="margin:0.75rem 0 0.3rem;font-weight:600">Modalità di gioco</p>' +
       rulesetRadios +
       '<button type="button" class="primary" id="btn-do-create" style="margin-top:0.75rem">Crea</button>' +
@@ -475,7 +477,7 @@
     $("main").innerHTML =
       '<div class="panel">' +
       "<label>Nickname</label>" +
-      '<input type="text" id="nick" maxlength="40" autocomplete="nickname" />' +
+      '<input type="text" id="nick" maxlength="16" autocomplete="nickname" />' +
       "<label>Room code</label>" +
       '<input type="text" id="room" maxlength="32" pattern="[0-9a-fA-F]*" autocomplete="off" value="' + escapeHtml(prefillCode) + '" />' +
       '<button type="button" class="primary" id="btn-join">Join game</button>' +
@@ -512,6 +514,11 @@
       $("qr-scan-panel").style.display = "";
       startQrScan(function (decoded) {
         // Extract game_id from URL like https://host/join/GAMEID
+        var rejoin = decoded.match(/\/rejoin\/([0-9a-fA-F]{1,64})(?:[/?#]|$)/);
+        if (rejoin) {
+          location.assign("/rejoin/" + rejoin[1]); // host-generated rejoin QR
+          return;
+        }
         var match = decoded.match(/\/join\/([0-9a-fA-F]{1,32})(?:[/?#]|$)/);
         if (match) {
           state._pendingJoinId = match[1].toUpperCase();
@@ -1855,9 +1862,51 @@
       .then(function (data) {
         if (data && data.game) {
           state.game = data.game;
+          state.hostMenuId = null;
           showError("");
           render();
         }
+      })
+      .catch(function (e) { showError(e.message); });
+  }
+
+  // Rejoin QR block shown at the top of the host-tools panel (see /create_rejoin_link).
+  function rejoinHtml() {
+    var r = state.rejoinInfo;
+    if (!r) return "";
+    if (Date.now() > r.expiresAt) {
+      state.rejoinInfo = null;
+      return "";
+    }
+    return (
+      '<div class="host-tools-row" style="justify-content:center;text-align:center">' +
+      '<span class="host-tools-name">QR di rientro per <strong>' + escapeHtml(r.nick) + "</strong></span>" +
+      '<img src="' + r.qr + '" alt="QR rientro" style="width:100%;max-width:200px;margin:0.5rem auto;border-radius:8px;" />' +
+      '<span class="host-tools-tag">Monouso, scade alle ' +
+      escapeHtml(new Date(r.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) +
+      "</span>" +
+      '<button type="button" data-act="rejoin-copy">Copia link</button>' +
+      '<button type="button" data-act="rejoin-close">Nascondi QR</button>' +
+      "</div>"
+    );
+  }
+
+  function createRejoinLink(targetId, nick) {
+    api("/create_rejoin_link", {
+      game_id: state.gameId,
+      player_id: state.playerId,
+      target_id: targetId,
+    })
+      .then(function (data) {
+        state.rejoinInfo = {
+          nick: nick,
+          qr: data.qr_code,
+          url: data.rejoin_url,
+          expiresAt: Date.now() + data.expires_in * 1000,
+        };
+        state.hostMenuId = null;
+        showError("");
+        renderHostTools();
       })
       .catch(function (e) { showError(e.message); });
   }
@@ -1868,6 +1917,7 @@
     var show = g && state.playerId && isHost();
     if (!show) {
       state.hostToolsOpen = false;
+      state.hostMenuId = null;
       box.innerHTML = "";
       box.onclick = null;
       return;
@@ -1897,17 +1947,24 @@
               : '<button type="button" data-act="cohost-set"' + idAttr + '>Rendi co-host</button>';
             btns += '<button type="button" data-act="make-host"' + idAttr + '>Rendi host</button>';
           }
+          btns += '<button type="button" data-act="rejoin"' + idAttr + '>QR rientro</button>';
           if (canSkip) btns += '<button type="button" data-act="skip"' + idAttr + '>Salta</button>';
           if (canRemoveNow) {
             btns += '<button type="button" class="danger" data-act="remove"' + idAttr + '>Rimuovi</button>';
           }
+          var menuOpen = state.hostMenuId === p.id;
           return (
-            '<div class="host-tools-row">' +
-            '<span class="host-tools-name">' + escapeHtml(p.nickname) +
+            '<div class="host-tools-player">' +
+            '<div class="host-tools-head">' +
+            '<span class="host-tools-pname">' + escapeHtml(p.nickname) +
             (tags.length
               ? ' <span class="host-tools-tag">(' + escapeHtml(tags.join(", ")) + ")</span>"
               : "") +
-            "</span>" + btns +
+            "</span>" +
+            '<button type="button" class="host-tools-more" data-act="menu"' + idAttr +
+            ' aria-label="Azioni per ' + escapeHtml(p.nickname) + '" aria-expanded="' + menuOpen + '">&#8942;</button>' +
+            "</div>" +
+            (menuOpen ? '<div class="host-tools-actions">' + btns + "</div>" : "") +
             "</div>"
           );
         })
@@ -1915,7 +1972,9 @@
       box.innerHTML =
         '<div class="host-tools-panel">' +
         '<p class="muted">"Salta" esclude il giocatore solo dal round corrente. ' +
-        '"Rimuovi" lo toglie dalla partita.</p>' +
+        '"Rimuovi" lo toglie dalla partita. "QR rientro" genera un QR monouso (valido 5 minuti) ' +
+        'con cui una persona può rientrare come quel giocatore; il vecchio dispositivo viene scollegato.</p>' +
+        rejoinHtml() +
         rows +
         (main
           ? ""
@@ -1929,7 +1988,26 @@
       var act = b.getAttribute("data-act");
       var id = b.getAttribute("data-id");
       if (act === "open") { state.hostToolsOpen = true; renderHostTools(); }
-      else if (act === "close") { state.hostToolsOpen = false; renderHostTools(); }
+      else if (act === "close") {
+        state.hostToolsOpen = false;
+        state.hostMenuId = null;
+        renderHostTools();
+      }
+      else if (act === "menu") {
+        // One player menu open at a time; tapping the same ⋮ again closes it.
+        state.hostMenuId = state.hostMenuId === id ? null : id;
+        renderHostTools();
+      }
+      else if (act === "rejoin") { createRejoinLink(id, b.getAttribute("data-nick")); }
+      else if (act === "rejoin-close") { state.rejoinInfo = null; renderHostTools(); }
+      else if (act === "rejoin-copy") {
+        var link = state.rejoinInfo && state.rejoinInfo.url;
+        if (link && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).catch(function () { showError("Copia manualmente: " + link); });
+        } else if (link) {
+          showError("Copia manualmente: " + link);
+        }
+      }
       else if (act === "skip") { hostToolAction("/skip_player", { target_id: id }); }
       else if (act === "remove") {
         if (window.confirm("Rimuovere " + b.getAttribute("data-nick") +
@@ -2117,6 +2195,29 @@
     if (pathMatch) {
       state._pendingJoinId = pathMatch[1].toUpperCase();
       history.replaceState(null, "", "/");
+    }
+
+    // Deep-link /rejoin/{code} (host-generated QR): redeem the single-use code
+    // and take over that player's seat. Any session stored in this browser is
+    // replaced. On failure fall through to the normal flow and show the error.
+    var rejoinMatch = location.pathname.match(/^\/rejoin\/([0-9a-fA-F]{1,64})(?:\/|$)/);
+    if (rejoinMatch) {
+      history.replaceState(null, "", "/");
+      api("/claim_rejoin", { code: rejoinMatch[1] })
+        .then(function (data) {
+          clearSession();
+          state.gameId = data.game_id;
+          state.playerId = data.player_id;
+          state.recoveryToken = data.recovery_token;
+          state.game = data.game;
+          saveSession();
+          render();
+        })
+        .catch(function (e) {
+          showError(e.message);
+          render();
+        });
+      return;
     }
 
     var gid = localStorage.getItem(STORAGE_GAME);

@@ -163,6 +163,10 @@ Covered in detail in `APP_STATE.md`. In brief:
   stored in `localStorage`, and replayed on every WebSocket open. A
   successful reconnect restores score, `card_played`, and `votes`
   byte-for-byte.
+* **Rejoin via host QR**: the host/co-host can generate a single-use QR
+  (valid 5 min) for a player; scanning it takes over that player's seat and
+  rotates their `recovery_token` (old device is disconnected). Nickname
+  duplicates are rejected at `/join_game`, so a name alone never gives access.
 * **Heartbeat**: client pings every ~15 s. A background task flips
   silent players (>45 s) to `connected = false` and broadcasts
   `player_disconnected`. Players are **never** removed from the game.

@@ -73,10 +73,27 @@ serialized, and the projection is augmented with `available_actions` and
 `skip_player` / `remove_player` (1.3.1) and `/next_phase` accept the **co-host** too; a co-host cannot remove themselves or the host.
 WS events added: `host_check` (a liveness check started), `host_changed`, `cohost_changed`. A replaced host regains the role on `ping` / `reconnect` (`host_changed`).
 
+### 1.3.3 Rejoin link (host-generated QR)
+
+Lets the host or a co-host bring someone back as an **existing** player when
+that person lost their session (new phone, cleared browser, lost
+`recovery_token`). Nickname alone never grants access (see `/join_game`, which
+rejects duplicate nicknames).
+
+| Method | Path                  | Status  | Body                                          | Returns / notes |
+|--------|-----------------------|---------|-----------------------------------------------|-----------------|
+| POST   | `/create_rejoin_link` | current | `{game_id, player_id, target_id}` (host or co-host) | `{rejoin_url, qr_code, expires_in}`. `rejoin_url` = `{request_base_url}/rejoin/{code}`; `qr_code` is a base64 PNG data URI of that URL; `expires_in` = 300 s. Works in any phase. The target cannot be the host nor the requester. A new link for the same player invalidates the previous one. `400` on non-host requester / invalid target. |
+| POST   | `/claim_rejoin`       | current | `{code}` (hex, 1–64 chars)                    | `{player_id, game_id, recovery_token, game}` — same shape as `/join_game`. The code is **single use** and expires after 300 s (`400` "Rejoin link invalid or expired"). Redeeming it **rotates the player's `recovery_token`** (the previous device can no longer reconnect: WS `recovery_failed`), marks the player `connected`, and broadcasts `player_reconnected`. |
+
+* `GET /rejoin/{code}` serves `index.html` (like `/join/{game_id}`) and does **not** consume the code; the frontend then calls `POST /claim_rejoin`.
+* Codes live only in server memory (`game_service._rejoin_codes`), never in `Game`/`Player`, so they cannot leak through a broadcast. A process restart invalidates them (as it does every game).
+* `recovery_token` is therefore returned by `/join_game` **and** `/claim_rejoin`.
+
 Validation (Pydantic):
 
 * `game_id`, `player_id`, `narrator_id`: 1–32 chars, hex `[A-Fa-f0-9]`.
-* `nickname`: 1–40 chars (whitespace stripped).
+* `nickname`: 1–16 chars (whitespace stripped).
+* `/join_game`: `400` "Nickname already taken" if a player in the game already has the same nickname (case-sensitive).
 * `card_number`: integer in `[1, 84]`.
 * `card_numbers`: 1–2 integers, each in `[1, 84]`, all distinct.
 * All bodies use `extra="forbid"`.

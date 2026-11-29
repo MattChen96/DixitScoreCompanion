@@ -23,7 +23,7 @@ _ID_PATTERN = r"^[A-Fa-f0-9]{1,32}$"
 
 GameIdField = Annotated[str, Field(min_length=1, max_length=32, pattern=_ID_PATTERN)]
 PlayerIdField = Annotated[str, Field(min_length=1, max_length=32, pattern=_ID_PATTERN)]
-NicknameField = Annotated[str, Field(min_length=1, max_length=40)]
+NicknameField = Annotated[str, Field(min_length=1, max_length=16)]
 CardNumberField = Annotated[int, Field(ge=MIN_CARD_NUMBER, le=MAX_CARD_NUMBER)]
 
 
@@ -70,6 +70,10 @@ class TransferHostRequest(_Body):
     player_id: PlayerIdField
     target_id: PlayerIdField
     leave: bool = False  # host pressed "Leave": also remove them from the game
+
+
+class ClaimRejoinRequest(_Body):
+    code: Annotated[str, Field(min_length=1, max_length=64, pattern=_ID_PATTERN)]
 
 
 class HostAliveRequest(_Body):
@@ -165,6 +169,37 @@ async def join_game(body: JoinGameRequest) -> dict[str, Any]:
     await ws_routes.notify_game_room(game, "player_joined")
     # recovery_token is returned ONLY here, to the joining client. Every other
     # response and every broadcast strips it (see _game_json / _game_wire).
+    return {
+        "player_id": player.id,
+        "game_id": game.id,
+        "recovery_token": player.recovery_token,
+        "game": _game_json(game),
+    }
+
+
+@router.post("/create_rejoin_link")
+def create_rejoin_link(body: ManagePlayerRequest, request: Request) -> dict[str, Any]:
+    """Host/co-host: single-use QR/link letting someone re-enter as ``target_id``."""
+    try:
+        code = game_service.create_rejoin_code(body.game_id, body.player_id, body.target_id)
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    url, qr = game_service.generate_rejoin_qr(code, str(request.base_url))
+    return {
+        "rejoin_url": url,
+        "qr_code": qr,
+        "expires_in": game_service.REJOIN_TTL_S,
+    }
+
+
+@router.post("/claim_rejoin")
+async def claim_rejoin(body: ClaimRejoinRequest) -> dict[str, Any]:
+    try:
+        game, player = game_service.claim_rejoin_code(body.code)
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "player_reconnected")
+    # Like /join_game, the (rotated) recovery_token is returned only here.
     return {
         "player_id": player.id,
         "game_id": game.id,

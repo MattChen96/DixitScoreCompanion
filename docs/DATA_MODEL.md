@@ -25,14 +25,14 @@ distinguishes **base** vs **bonus** scoring UIs from the current phase
 | Field              | Type             | Status   | Description |
 |--------------------|------------------|----------|-------------|
 | `id`               | `str`            | current  | 8-char lowercase hex (uuid4 prefix). Stable for the life of the game. |
-| `nickname`         | `str`            | current  | 1–40 chars. Trimmed at the request boundary. Display name only — not used for identity. |
+| `nickname`         | `str`            | current  | 1–16 chars. Trimmed at the request boundary. Display name only — not used for identity. |
 | `score`            | `int`            | current  | Cumulative across rounds. Never reset during a game; only increments (or decrements, under `high_risk`) during `SCORE_BASE` / `SCORE_BONUS`. |
 | `card_played`      | `int \| null`    | current  | Card number this player declared this round. Must be unique across all players during `TURN_SUBMISSION` declaration step; cleared on round reset. |
 | `votes`            | `list[int]`      | current  | Card numbers the player voted this round. Length 0, 1, or 2 (capped by `Game.votes_per_player`). Duplicates are rejected; own card is rejected. Empty for the narrator. Cleared on round reset. |
 | `connected`        | `bool`           | current  | Liveness flag. `true` on join and on any inbound event; flipped to `false` by the heartbeat task after ~45 s of silence. Players are only removed explicitly by the host (`POST /remove_player`). |
 | `skipped`          | `bool`           | current  | Set by the host (`POST /skip_player`) for the **current round only**; excludes the player from declaration/voting/scoring checks. Reset to `false` at round reset. |
 | `last_seen`        | `float`          | current  | Unix timestamp (seconds). Updated by `ping`, `reconnect`, `submit_card`, `submit_vote`, `update_vote`, `confirm_narrator`, and other player-touching actions. |
-| `recovery_token`   | `str`            | current  | Server-generated (uuid4 hex). **Returned only by `POST /join_game`**; stripped by `game_wire` from every other response and every WebSocket broadcast. Stored by the client in `localStorage` and replayed on the WS `reconnect` event. |
+| `recovery_token`   | `str`            | current  | Server-generated (uuid4 hex). **Returned only by `POST /join_game` and `POST /claim_rejoin`** (the latter rotates it, invalidating the old device); stripped by `game_wire` from every other response and every WebSocket broadcast. Stored by the client in `localStorage` and replayed on the WS `reconnect` event. |
 
 Minimum Player shape required for any future state to remain valid:
 
@@ -106,6 +106,10 @@ def delete_game(game_id: str) -> None: ...
   (FastAPI runs handlers on a single asyncio loop and all mutations are
   short synchronous blocks).
 * No persistence. Process restart wipes every game.
+* Rejoin codes (host-generated QR, see `API_SPECS.md` §1.3.3) are kept in a
+  separate module-level dict in `game_service` (`code -> (game_id, player_id,
+  expires_at)`, TTL 300 s, single use). They are deliberately **not** part of
+  `Game`/`Player`, so they never reach `game_wire`.
 
 ---
 
@@ -114,7 +118,7 @@ def delete_game(game_id: str) -> None: ...
 * All models use `extra="forbid"` — unknown fields are rejected.
 * `game_id`, `player_id`, `narrator_id`: 1–32 chars, hex
   (`[A-Fa-f0-9]`).
-* `nickname`: 1–40 chars (whitespace stripped at the request boundary).
+* `nickname`: 1–16 chars (whitespace stripped at the request boundary).
 * `card_number`: integer in `[MIN_CARD_NUMBER, MAX_CARD_NUMBER]` =
   `[1, 84]`.
 

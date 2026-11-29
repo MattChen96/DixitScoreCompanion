@@ -220,6 +220,8 @@ def join_game(game_id: str, nickname: str) -> tuple[Game, Player]:
     game = _require_game(game_id)
     if game.phase != GamePhase.LOBBY:
         raise ValueError("Game has already started")
+    if any(p.nickname == nickname for p in game.players):
+        raise ValueError("Nickname already taken")
 
     player_id = uuid.uuid4().hex[:8]
     player = Player(id=player_id, nickname=nickname)
@@ -867,3 +869,81 @@ def reconnect_player(game_id: str, player_id: str, recovery_token: str) -> tuple
     player.connected = True
     player.last_seen = time.time()
     return game, player
+
+
+# ---------------------------------------------------------------------------
+# Rejoin link (host-generated, single-use)
+# ---------------------------------------------------------------------------
+# Lets the host (or a co-host) hand a QR code to a person who lost their
+# session (new phone, cleared browser, ...) so they can come back as an
+# existing player. The code is kept only in memory (never in the Game model,
+# so it can never leak through a broadcast), is valid for REJOIN_TTL_S seconds
+# and can be claimed once. Claiming rotates the player's recovery_token, which
+# locks out the previous device.
+
+REJOIN_TTL_S = 300
+
+# code -> (game_id, player_id, expires_at)
+_rejoin_codes: dict[str, tuple[str, str, float]] = {}
+
+
+def _purge_expired_rejoin_codes() -> None:
+    now = time.time()
+    for code in [c for c, (_g, _p, exp) in _rejoin_codes.items() if exp <= now]:
+        _rejoin_codes.pop(code, None)
+
+
+def create_rejoin_code(game_id: str, requester_id: str, target_id: str) -> str:
+    """Host/co-host only: issue a single-use rejoin code for ``target_id``.
+
+    Any previous code for the same player is invalidated. The host's own seat
+    cannot be targeted, and nobody can generate a code for themselves.
+    """
+    game = _require_game(game_id)
+    if not _is_host_or_cohost(game, requester_id):
+        raise ValueError("Only the host or co-host can generate a rejoin link")
+    target = _require_player(game, target_id)
+    if target.id == game.host_id:
+        raise ValueError("The host cannot be rejoined from a link")
+    if target.id == requester_id:
+        raise ValueError("You cannot generate a rejoin link for yourself")
+
+    _purge_expired_rejoin_codes()
+    for code in [c for c, (g, p, _e) in _rejoin_codes.items() if g == game_id and p == target_id]:
+        _rejoin_codes.pop(code, None)
+
+    code = uuid.uuid4().hex
+    _rejoin_codes[code] = (game_id, target_id, time.time() + REJOIN_TTL_S)
+    return code
+
+
+def claim_rejoin_code(code: str) -> tuple[Game, Player]:
+    """Redeem a rejoin code: returns the game and the player to act as.
+
+    The code is consumed even on partial failure paths below (single use).
+    The player's ``recovery_token`` is rotated, so the device that held the
+    old token can no longer reconnect as this player.
+    """
+    entry = _rejoin_codes.pop(code, None)
+    if entry is None or entry[2] <= time.time():
+        raise ValueError("Rejoin link invalid or expired")
+    game_id, player_id, _expires = entry
+    game = store.get_game(game_id)
+    player = None if game is None else next((p for p in game.players if p.id == player_id), None)
+    if game is None or player is None:
+        raise ValueError("Rejoin link invalid or expired")
+
+    player.recovery_token = uuid.uuid4().hex
+    player.connected = True
+    player.last_seen = time.time()
+    return game, player
+
+
+def generate_rejoin_qr(code: str, base_url: str) -> tuple[str, str]:
+    """Return ``(url, qr_data_uri)`` for ``{base_url}/rejoin/{code}``."""
+    url = f"{base_url.rstrip('/')}/rejoin/{code}"
+    img = qrcode.make(url)
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return url, f"data:image/png;base64,{encoded}"

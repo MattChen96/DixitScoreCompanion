@@ -374,6 +374,29 @@
     }
     #host-tools .host-tools-row { flex-wrap: wrap; }
     #host-tools .host-tools-name { flex: 1 1 100%; font-size: 0.95rem; }
+    /* Per-player row: name + ⋮ button; the action list expands underneath */
+    #host-tools .host-tools-player { border-bottom: 1px solid #2a313c; }
+    #host-tools .host-tools-head {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0;
+    }
+    #host-tools .host-tools-pname { flex: 1 1 auto; min-width: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+    #host-tools button.host-tools-more {
+      flex: 0 0 auto;
+      min-width: var(--tap);
+      min-height: var(--tap);
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    #host-tools .host-tools-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding: 0.25rem 0 0.6rem;
+    }
+    #host-tools .host-tools-actions button { width: 100%; min-height: var(--tap); text-align: left; }
     /* Full-screen modal used for the host "still there?" popup and new-host chooser */
     #overlay.overlay {
       position: fixed;

@@ -269,6 +269,8 @@ else (Pydantic validation errors return `422` automatically).
 | POST   | `/submit_card`    | `{game_id, player_id, card_number}`                 | `{game}` + WS `card_submitted`, **or** on duplicate: `{game}` (reset state) + WS `game_error` |
 | POST   | `/submit_vote`    | `{game_id, player_id, card_number}`                 | `{game}` + WS `vote_submitted`                                 |
 | POST   | `/update_vote`    | `{game_id, player_id, card_numbers}` (1–2 distinct cards) | `{game}` + WS `vote_submitted`                                 |
+| POST   | `/create_rejoin_link` | `{game_id, player_id, target_id}` (host/co-host) | `{rejoin_url, qr_code, expires_in}` (single use, 300 s)        |
+| POST   | `/claim_rejoin`   | `{code}`                                            | `{player_id, game_id, recovery_token, game}` (token rotated) + WS `player_reconnected` |
 
 `/next_phase` emits `scores_updated` when the resulting phase is `SCORE_BASE`,
 `SCORE_BONUS`, or `LEADERBOARD`; otherwise `phase_changed`. If the host tries
@@ -285,7 +287,8 @@ re-render immediately.
 Validation (Pydantic):
 
 * `game_id`, `player_id`, `narrator_id`: 1–32 chars, hex `[A-Fa-f0-9]`.
-* `nickname`: 1–40 chars (whitespace stripped).
+* `nickname`: 1–16 chars (whitespace stripped).
+* `/join_game`: `400` "Nickname already taken" if a player in the game already has the same nickname (case-sensitive).
 * `card_number`: integer in `[1, 84]`.
 * `card_numbers`: 1–2 distinct integers in `[1, 84]` (`/update_vote`).
 * All bodies use `extra="forbid"` — unknown fields are rejected.
@@ -355,7 +358,7 @@ Defined in `backend/models/game.py` using Pydantic v2 (`extra="forbid"`).
 | Field         | Type        | Default | Notes                                              |
 |---------------|-------------|---------|----------------------------------------------------|
 | `id`          | `str`       | —       | 8-char lowercase hex (uuid4 prefix)                |
-| `nickname`    | `str`       | —       | 1–40 chars; trimmed at request boundary            |
+| `nickname`    | `str`       | —       | 1–16 chars; trimmed at request boundary            |
 | `score`       | `int`       | `0`     | Cumulative across rounds; never reset              |
 | `card_played` | `int \| None` | `None` | Set in PLAY_CARDS, cleared on round reset. **Must be unique across players** during a PLAY_CARDS round; a collision triggers `DuplicateCardError` and resets the round. |
 | `votes`       | `list[int]`   | `[]`   | Card numbers voted this round; length capped by `Game.votes_per_player`. Cleared on round reset; empty for narrator. |
@@ -428,6 +431,18 @@ mutations are synchronous and short.
   player for the current round (`POST /skip_player`, `Player.skipped`, reset at
   round reset) or **remove** them for the whole game (`POST /remove_player`).
   The heartbeat task never deletes players.
+* **Host player menu.** In "Gestisci giocatori" each player row shows the name,
+  tags and a ⋮ button; tapping it expands the list of actions (co-host, make
+  host, QR rientro, skip, remove) under that row, one player at a time
+  (`state.hostMenuId`, UI-only). The menu closes after a successful action.
+* **Rejoin via host QR.** In "Gestisci giocatori" the host/co-host has a "QR
+  rientro" button per player: `POST /create_rejoin_link` returns a single-use
+  QR/link (`/rejoin/{code}`, valid 5 minutes). The person scans it (phone
+  camera or the in-app "Scansiona QR"); the frontend reads the `/rejoin/{code}`
+  path at boot, calls `POST /claim_rejoin`, stores the returned session and
+  connects. The player's `recovery_token` is rotated, so the old device gets
+  `recovery_failed` and is sent back to the join screen. The host's own seat
+  cannot be targeted. See `API_SPECS.md` §1.3.3.
 * **Host roles.**
   * *Host*: `start_game`, `set_narrator_queue`, `next_phase`, `skip_player`,
     `remove_player`, plus `set_cohost` (add/remove co-hosts) and `transfer_host`
