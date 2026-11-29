@@ -50,6 +50,28 @@ NOVITA' PER I GIOCATORI
      diventa co-host.
    - I giocatori ricevono un avviso quando il proprio ruolo cambia.
 
+7. Nickname: massimo 16 caratteri e niente doppioni
+   - Il nickname puo' avere da 1 a 16 caratteri (prima 40).
+   - Entrando in una partita non si puo' usare un nickname gia' presente
+     (il confronto distingue maiuscole e minuscole: "Anna" e "anna" sono
+     diversi). Compare il messaggio "Nickname already taken".
+
+8. Rientro di un giocatore tramite QR (host e co-host)
+   - In "Gestisci giocatori", dal menu del giocatore, "QR rientro" genera un
+     QR (e un link copiabile) valido 5 minuti e utilizzabile una sola volta.
+   - La persona lo scansiona (fotocamera o "Scansiona QR" nell'app) e rientra
+     come quel giocatore, con punteggio e carte invariati. Utile se ha perso
+     la sessione (nuovo telefono, browser pulito).
+   - Il vecchio dispositivo viene scollegato: al prossimo collegamento torna
+     alla schermata iniziale. Un nuovo QR per lo stesso giocatore annulla il
+     precedente.
+   - Non si puo' generare il QR per l'host ne' per se' stessi.
+
+9. Menu "Gestisci giocatori" piu' ordinato
+   - Ogni giocatore ha un pulsante con tre puntini: tocca per vedere le sue
+     azioni (co-host, Rendi host, QR rientro, Salta, Rimuovi), una per riga.
+     Un solo menu aperto alla volta; si chiude dopo l'azione.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.
@@ -59,3 +81,10 @@ NOTE E LIMITI
   cohost_changed, host_changed, host_check. I campi esistenti non cambiano;
   si aggiungono Player.skipped e Game.cohost_ids, previous_host_id,
   host_check_deadline.
+- Altre API: POST /create_rejoin_link, /claim_rejoin; pagina /rejoin/{code}.
+  /join_game risponde 400 se il nickname e' gia' in uso. Il recovery_token
+  viene restituito da /join_game e da /claim_rejoin (in quest'ultimo caso
+  viene rigenerato).
+- Il QR di rientro vive solo in memoria: un riavvio del server lo annulla.
+- Un vecchio dispositivo con la connessione ancora aperta resta "online"
+  finche' non si ricollega.

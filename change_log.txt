@@ -59,10 +59,46 @@ frontend/app.js
 frontend/index.html
   - Contenitori #host-tools e #overlay con relativo CSS.
 
+== Nickname: limite e doppioni ==
+backend/routes/game.py
+  - NicknameField: max_length da 40 a 16.
+backend/services/game_service.py
+  - join_game: ValueError("Nickname already taken") se un giocatore ha gia'
+    lo stesso nickname (confronto esatto, case-sensitive).
+frontend/app.js
+  - maxlength="16" sui due input nickname (crea e entra).
+
+== Rientro via QR generato dall'host ==
+backend/services/game_service.py
+  - create_rejoin_code, claim_rejoin_code, generate_rejoin_qr,
+    _purge_expired_rejoin_codes; REJOIN_TTL_S = 300.
+  - Codici in un dict di modulo (_rejoin_codes), fuori da Game/Player, quindi
+    mai nei broadcast. Monouso; un nuovo codice annulla il precedente.
+  - claim_rejoin_code ruota Player.recovery_token e imposta connected=True.
+backend/routes/game.py
+  - ClaimRejoinRequest; POST /create_rejoin_link (host/co-host) e
+    POST /claim_rejoin (broadcast player_reconnected).
+backend/main.py
+  - GET /rejoin/{code}: serve index.html senza consumare il codice.
+frontend/app.js
+  - Pulsante "QR rientro", blocco QR con "Copia link" / "Nascondi QR"
+    (rejoinHtml, createRejoinLink, state.rejoinInfo).
+  - boot(): gestisce /rejoin/{code} chiamando /claim_rejoin e sostituendo la
+    sessione locale; lo scanner interno riconosce i QR di rientro.
+
+== Menu giocatori con tre puntini ==
+frontend/app.js
+  - renderHostTools: riga = nome + tag + pulsante ⋮; azioni espanse sotto la
+    riga (state.hostMenuId, un solo menu aperto, chiuso dopo l'azione).
+frontend/index.html
+  - Nuove regole CSS .host-tools-player / -head / -pname / -more / -actions.
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md
   - Aggiornati per QR code, salta/rimuovi, ruoli host e failover.
+  - Aggiornati anche per limite nickname 16, doppioni, rientro via QR
+    (API_SPECS 1.3.3) e menu a tre puntini.
 
 == File aggiunti ==
 release_note.txt, change_log.txt
