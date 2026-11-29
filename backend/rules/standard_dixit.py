@@ -110,7 +110,10 @@ class StandardDixitRules(RulesEngine):
     @staticmethod
     def _active_sorted(game: "Game") -> list["Player"]:
         """Currently-connected players, sorted by id for determinism."""
-        return sorted((p for p in game.players if p.connected), key=lambda p: p.id)
+        return sorted(
+            (p for p in game.players if p.connected and not p.skipped),
+            key=lambda p: p.id,
+        )
 
     def _validate_unique_cards_played(self, game: "Game") -> None:
         seen: set[int] = set()
@@ -170,7 +173,10 @@ class StandardDixitRules(RulesEngine):
         narrator_card = narrator.card_played
         assert narrator_card is not None
 
-        voters = [p for p in self._players_sorted(game) if p.id != game.narrator_id]
+        voters = [
+            p for p in self._players_sorted(game)
+            if p.id != game.narrator_id and not p.skipped
+        ]
         correct = [p for p in voters if narrator_card in p.votes]
         n_voters = len(voters)
         n_correct = len(correct)
@@ -180,7 +186,7 @@ class StandardDixitRules(RulesEngine):
         if n_correct == 0 or n_correct == n_voters:
             narrator.score += self._cfg.fail_all_points
             for p in self._players_sorted(game):
-                if p.id != game.narrator_id:
+                if p.id != game.narrator_id and not p.skipped:
                     p.score += self._cfg.fail_others_points
         else:
             narrator.score += self._cfg.narrator_points
@@ -198,7 +204,10 @@ class StandardDixitRules(RulesEngine):
 
         self._validate_round_complete(game)
 
-        voters = [p for p in self._players_sorted(game) if p.id != game.narrator_id]
+        voters = [
+            p for p in self._players_sorted(game)
+            if p.id != game.narrator_id and not p.skipped
+        ]
 
         before = {p.id: p.score for p in game.players}
 

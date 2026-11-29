@@ -89,6 +89,7 @@ def _reset_round_after_next(game: Game) -> None:
         p.card_played = None
         p.votes.clear()
         p.connected = True
+        p.skipped = False
     game.cards_on_table.clear()
     game.score_base_applied = False
     game.score_bonus_applied = False
@@ -116,6 +117,11 @@ def _require_player(game: Game, player_id: str) -> Player:
     raise ValueError("Player not found")
 
 
+def _require_not_skipped(player: Player) -> None:
+    if player.skipped:
+        raise ValueError("The host skipped you for this round")
+
+
 def _require_phase(game: Game, expected: GamePhase, action: str) -> None:
     if game.phase != expected:
         raise ValueError(
@@ -132,7 +138,7 @@ def _require_card_number(card_number: int) -> None:
         )
 
 
-def _generate_qr_code(game_id: str) -> str:
+def _generate_qr_code(game_id: str, base_url: Optional[str] = None) -> str:
     """Return a base64 PNG data URI for a QR code linking to the game lobby.
 
     The URL encoded in the QR is ``https://{domain}/join/{game_id}`` where
@@ -142,8 +148,12 @@ def _generate_qr_code(game_id: str) -> str:
     The returned string starts with ``data:image/png;base64,`` and can be
     used directly as an ``<img src="...">`` attribute.
     """
-    domain = os.environ.get("DIXIT_APP_DOMAIN", "localhost")
-    url = f"https://{domain}/join/{game_id}"
+    if base_url:
+        # Same origin the client used (matches the "copy link" URL in the UI).
+        url = f"{base_url.rstrip('/')}/join/{game_id}"
+    else:
+        domain = os.environ.get("DIXIT_APP_DOMAIN", "localhost")
+        url = f"https://{domain}/join/{game_id}"
     img = qrcode.make(url)
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
@@ -176,7 +186,10 @@ def _update_card_range(game: Game) -> None:
 
 
 def create_game_with_host(
-    nickname: str, ruleset: str = "standard", votes_per_player: int = 1
+    nickname: str,
+    ruleset: str = "standard",
+    votes_per_player: int = 1,
+    base_url: Optional[str] = None,
 ) -> tuple[Game, Player]:
     """Create a new game and add the creator as the first player (host)."""
     _engine_cache.setdefault(ruleset, load_rules(ruleset))
@@ -188,7 +201,7 @@ def create_game_with_host(
 
     game_id = uuid.uuid4().hex[:8].upper()
     game = Game(id=game_id, ruleset=ruleset, votes_per_player=votes_per_player)
-    game.qr_code = _generate_qr_code(game_id)
+    game.qr_code = _generate_qr_code(game_id, base_url)
 
     player_id = uuid.uuid4().hex[:8]
     player = Player(id=player_id, nickname=nickname)
@@ -283,7 +296,7 @@ def next_phase(game_id: str, requester_id: str) -> Game:
                 "Cannot advance to reveal: voting phase has not started yet"
             )
         all_voters = [
-            p for p in game.players if p.id != game.narrator_id
+            p for p in game.players if p.id != game.narrator_id and not p.skipped
         ]
         if not all_voters or not all(len(p.votes) >= 1 for p in all_voters):
             raise ValueError(
@@ -324,7 +337,7 @@ def next_phase(game_id: str, requester_id: str) -> Game:
 
 def _all_active_declared(game: Game) -> bool:
     """Check if all players have declared a card."""
-    players = game.players
+    players = [p for p in game.players if not p.skipped]
     return bool(players) and all(p.card_played is not None for p in players)
 
 
@@ -382,6 +395,7 @@ def submit_card(game_id: str, player_id: str, card_number: int) -> Game:
         )
 
     player = _require_player(game, player_id)
+    _require_not_skipped(player)
     if player.card_played is not None:
         raise ValueError("This player has already declared a card this round")
 
@@ -419,6 +433,7 @@ def submit_vote(game_id: str, player_id: str, card_number: int) -> Game:
         raise ValueError("There are no cards on the table to vote for yet")
 
     player = _require_player(game, player_id)
+    _require_not_skipped(player)
     if player.id == game.narrator_id:
         raise ValueError("Narrator cannot vote")
     if len(player.votes) >= game.votes_per_player:
@@ -474,6 +489,7 @@ def update_vote(game_id: str, player_id: str, card_numbers: list[int]) -> Game:
         raise ValueError("You cannot vote for the same card twice")
 
     player = _require_player(game, player_id)
+    _require_not_skipped(player)
     if player.id == game.narrator_id:
         raise ValueError("Narrator cannot vote")
     for card_number in card_numbers:
@@ -528,7 +544,7 @@ def available_actions(game: Game) -> list[str]:
             actions.append("submit_vote")
             actions.append("update_vote")
             all_voters = [
-                p for p in game.players if p.id != game.narrator_id
+                p for p in game.players if p.id != game.narrator_id and not p.skipped
             ]
             if all_voters and all(len(p.votes) >= 1 for p in all_voters):
                 actions.append("next_phase")
@@ -542,6 +558,276 @@ def available_actions(game: Game) -> list[str]:
         actions.append("next_phase")
 
     return actions
+
+
+# ---------------------------------------------------------------------------
+# Host player management (skip for the current round / remove for good)
+# ---------------------------------------------------------------------------
+
+# Phases in which the host may remove a player: from TURN_SUBMISSION onwards.
+_REMOVE_PLAYER_PHASES = frozenset(
+    {
+        GamePhase.TURN_SUBMISSION,
+        GamePhase.REVEAL_VOTES,
+        GamePhase.REVEAL_NARRATOR,
+        GamePhase.SCORING,
+        GamePhase.LEADERBOARD,
+        GamePhase.NEXT_ROUND,
+    }
+)
+# Subset where the round has not been scored yet: removing a player there
+# restarts the round (declarations/votes are cleared).
+_UNSCORED_ROUND_PHASES = frozenset(
+    {GamePhase.TURN_SUBMISSION, GamePhase.REVEAL_VOTES, GamePhase.REVEAL_NARRATOR}
+)
+
+
+def skip_player(game_id: str, requester_id: str, target_id: str) -> Game:
+    """Host-only: exclude a player from the CURRENT round (declaration, voting,
+    scoring). The flag is cleared automatically when the next round starts.
+
+    May raise ``DuplicateCardError`` (like ``submit_card``) when skipping
+    completes the declaration step and the declared cards collide.
+    """
+    game = _require_game(game_id)
+    if not _is_host_or_cohost(game, requester_id):
+        raise ValueError("Only the host or co-host can skip a player")
+    _require_phase(game, GamePhase.TURN_SUBMISSION, "Skipping a player")
+    target = _require_player(game, target_id)
+    if target.id == game.narrator_id:
+        raise ValueError("The narrator cannot be skipped; remove the player instead")
+    if target.id == game.host_id:
+        raise ValueError("The host cannot be skipped")
+    if target.id == requester_id:
+        raise ValueError("You cannot skip yourself")
+
+    target.skipped = True
+    _try_advance_to_voting(game)
+    return game
+
+
+def remove_player(game_id: str, requester_id: str, target_id: str) -> Game:
+    """Host-only: remove a player from the game for good.
+
+    The player leaves ``players`` and ``narrator_queue``. If the round has not
+    been scored yet it restarts (declaration step, no cards/votes) because the
+    card range depends on the number of players.
+    """
+    game = _require_game(game_id)
+    if not _is_host_or_cohost(game, requester_id):
+        raise ValueError("Only the host or co-host can remove a player")
+    if game.phase not in _REMOVE_PLAYER_PHASES:
+        raise ValueError("Players can only be removed once the game has started")
+    target = _require_player(game, target_id)
+    if target.id == game.host_id:
+        raise ValueError("The host cannot be removed")
+    if target.id == requester_id:
+        raise ValueError("You cannot remove yourself from the game")
+    if len(game.players) <= 3:
+        raise ValueError("At least 3 players required")
+
+    _apply_player_removal(game, target)
+    return game
+
+
+def _is_host_or_cohost(game: Game, player_id: str) -> bool:
+    return player_id == game.host_id or player_id in game.cohost_ids
+
+
+def _apply_player_removal(game: Game, target: Player) -> None:
+    """Remove ``target`` from the game and repair narrator queue / round state.
+
+    Works in every phase. Callers are responsible for permission checks and
+    for the minimum-players rule.
+    """
+    was_narrator = target.id == game.narrator_id
+    if target.id in game.cohost_ids:
+        game.cohost_ids.remove(target.id)
+    if game.previous_host_id == target.id:
+        game.previous_host_id = None
+    game.players.remove(target)
+    game.last_base_delta.pop(target.id, None)
+    game.last_bonus_delta.pop(target.id, None)
+
+    if target.id in game.narrator_queue:
+        removed_idx = game.narrator_queue.index(target.id)
+        game.narrator_queue.pop(removed_idx)
+        if removed_idx < game.narrator_queue_index:
+            game.narrator_queue_index -= 1
+        # removed_idx == index: the index now points at the player who followed.
+    _update_card_range(game)
+
+    if game.phase in _UNSCORED_ROUND_PHASES:
+        if was_narrator and game.narrator_queue:
+            game.narrator_queue_index %= len(game.narrator_queue)
+            game.narrator_id = game.narrator_queue[game.narrator_queue_index]
+            new_narrator = _require_player(game, game.narrator_id)
+            new_narrator.skipped = False
+        for p in game.players:
+            p.card_played = None
+            p.votes.clear()
+        game.cards_on_table.clear()
+        game.submission_step = SubmissionStep.DECLARATION
+        # Administrative reset (same idea as the duplicate-cards reset):
+        # intentionally bypasses ALLOWED_TRANSITIONS.
+        game.phase = GamePhase.TURN_SUBMISSION
+    elif was_narrator and game.narrator_queue:
+        # Round already scored: the next round's rotation (index + 1) must land
+        # on the player who followed the removed narrator.
+        game.narrator_queue_index = (
+            game.narrator_queue_index - 1
+        ) % len(game.narrator_queue)
+        game.narrator_id = None
+
+
+# ---------------------------------------------------------------------------
+# Host roles: co-host, host transfer, automatic failover
+# ---------------------------------------------------------------------------
+
+# Silence (no ping/action) after which the host is asked "are you still there?"
+HOST_SILENCE_S = 90
+# Time the host then has to confirm explicitly before the role is passed on.
+HOST_CONFIRM_S = 90
+
+
+def set_cohost(
+    game_id: str, requester_id: str, target_id: str, enabled: bool = True
+) -> Game:
+    """Add (``enabled=True``) or remove (``enabled=False``) a co-host.
+
+    The host may do it for any other player. A co-host may only remove
+    themselves (step down).
+    """
+    game = _require_game(game_id)
+    target = _require_player(game, target_id)
+    if requester_id == game.host_id:
+        if target.id == game.host_id:
+            raise ValueError("The host cannot be co-host")
+    elif requester_id in game.cohost_ids:
+        if enabled or target.id != requester_id:
+            raise ValueError("The co-host can only step down")
+    else:
+        raise ValueError("Only the host can set the co-host")
+
+    if enabled and target.id not in game.cohost_ids:
+        game.cohost_ids.append(target.id)
+    elif not enabled and target.id in game.cohost_ids:
+        game.cohost_ids.remove(target.id)
+    return game
+
+
+def transfer_host(
+    game_id: str, requester_id: str, new_host_id: str, leave: bool = False
+) -> Game:
+    """Host hands over the host role to another player.
+
+    The former host stays a normal player. With ``leave=True`` (host pressed
+    "Leave") they are also removed from the game, unless the game already
+    started and only 3 players would be left (then they stay, like any
+    other leaver).
+    """
+    game = _require_game(game_id)
+    if requester_id != game.host_id:
+        raise ValueError("Only the host can transfer the host role")
+    new_host = _require_player(game, new_host_id)
+    if new_host.id == requester_id:
+        raise ValueError("Choose another player as the new host")
+
+    old_host = _require_player(game, requester_id)
+    game.host_id = new_host.id
+    if new_host.id in game.cohost_ids:
+        game.cohost_ids.remove(new_host.id)
+    game.previous_host_id = None
+    game.host_check_deadline = None
+
+    started = game.phase not in (GamePhase.LOBBY, GamePhase.NARRATOR_ORDERING)
+    if leave and not (started and len(game.players) <= 3):
+        _apply_player_removal(game, old_host)
+    return game
+
+
+def confirm_host_alive(game_id: str, player_id: str) -> Game:
+    """The host explicitly answers the "are you still there?" popup."""
+    game = _require_game(game_id)
+    if player_id != game.host_id:
+        raise ValueError("Only the host can confirm")
+    touch_player(game, player_id)
+    game.host_check_deadline = None
+    return game
+
+
+def _is_recently_seen(player: Player, now: float) -> bool:
+    return now - player.last_seen <= HOST_SILENCE_S
+
+
+def _pick_successor(game: Game, now: float) -> Optional[Player]:
+    """First alive co-host (nomination order), else next player after the host
+    in join order."""
+    for cohost_id in game.cohost_ids:
+        cohost = next((p for p in game.players if p.id == cohost_id), None)
+        if cohost is not None and _is_recently_seen(cohost, now):
+            return cohost
+    ids = [p.id for p in game.players]
+    if game.host_id not in ids:
+        return None
+    start = ids.index(game.host_id)
+    for offset in range(1, len(game.players)):
+        candidate = game.players[(start + offset) % len(game.players)]
+        if _is_recently_seen(candidate, now):
+            return candidate
+    return None
+
+
+def check_host_liveness(game: Game, now: float) -> Optional[str]:
+    """Advance the host failover state machine for one game.
+
+    Returns the WS event to broadcast (``"host_check"`` when the confirmation
+    popup should appear, ``"host_changed"`` after a failover) or ``None``.
+    """
+    if game.host_id is None or len(game.players) < 2:
+        return None
+    host = next((p for p in game.players if p.id == game.host_id), None)
+    if host is None:
+        return None
+
+    if game.host_check_deadline is None:
+        if now - host.last_seen > HOST_SILENCE_S:
+            game.host_check_deadline = now + HOST_CONFIRM_S
+            return "host_check"
+        return None
+
+    if now < game.host_check_deadline:
+        return None
+    successor = _pick_successor(game, now)
+    if successor is None:
+        return None
+    game.previous_host_id = host.id
+    game.host_id = successor.id
+    if successor.id in game.cohost_ids:
+        game.cohost_ids.remove(successor.id)
+    game.host_check_deadline = None
+    return "host_changed"
+
+
+def restore_previous_host(game: Game, player_id: str) -> bool:
+    """If the replaced host is back, give the role back (replacement -> co-host).
+
+    Returns True when the roles were swapped.
+    """
+    if game.previous_host_id is None or game.previous_host_id != player_id:
+        return False
+    if not any(p.id == player_id for p in game.players):
+        game.previous_host_id = None
+        return False
+    replacement = game.host_id
+    game.host_id = player_id
+    if player_id in game.cohost_ids:
+        game.cohost_ids.remove(player_id)
+    if replacement is not None and replacement not in game.cohost_ids:
+        game.cohost_ids.append(replacement)
+    game.previous_host_id = None
+    game.host_check_deadline = None
+    return True
 
 
 # ---------------------------------------------------------------------------

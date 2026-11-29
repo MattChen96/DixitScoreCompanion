@@ -29,7 +29,8 @@ distinguishes **base** vs **bonus** scoring UIs from the current phase
 | `score`            | `int`            | current  | Cumulative across rounds. Never reset during a game; only increments (or decrements, under `high_risk`) during `SCORE_BASE` / `SCORE_BONUS`. |
 | `card_played`      | `int \| null`    | current  | Card number this player declared this round. Must be unique across all players during `TURN_SUBMISSION` declaration step; cleared on round reset. |
 | `votes`            | `list[int]`      | current  | Card numbers the player voted this round. Length 0, 1, or 2 (capped by `Game.votes_per_player`). Duplicates are rejected; own card is rejected. Empty for the narrator. Cleared on round reset. |
-| `connected`        | `bool`           | current  | Liveness flag. `true` on join and on any inbound event; flipped to `false` by the heartbeat task after ~45 s of silence. Players are **never removed**. |
+| `connected`        | `bool`           | current  | Liveness flag. `true` on join and on any inbound event; flipped to `false` by the heartbeat task after ~45 s of silence. Players are only removed explicitly by the host (`POST /remove_player`). |
+| `skipped`          | `bool`           | current  | Set by the host (`POST /skip_player`) for the **current round only**; excludes the player from declaration/voting/scoring checks. Reset to `false` at round reset. |
 | `last_seen`        | `float`          | current  | Unix timestamp (seconds). Updated by `ping`, `reconnect`, `submit_card`, `submit_vote`, `update_vote`, `confirm_narrator`, and other player-touching actions. |
 | `recovery_token`   | `str`            | current  | Server-generated (uuid4 hex). **Returned only by `POST /join_game`**; stripped by `game_wire` from every other response and every WebSocket broadcast. Stored by the client in `localStorage` and replayed on the WS `reconnect` event. |
 
@@ -47,7 +48,10 @@ Minimum Player shape required for any future state to remain valid:
 | `phase`                  | `GamePhase` (enum as string) | current | One of the nine phases from `GAME_FLOW.md` §2. Serialized as the string value (e.g. `"TURN_SUBMISSION"`). |
 | `submission_step`        | `SubmissionStep \| null` (enum as string) | current | Sub-step within `TURN_SUBMISSION` phase: `"declaration"` or `"voting"`. `null` when not in `TURN_SUBMISSION`. Auto-advances from declaration to voting when all cards validated. |
 | `players`                | `list[Player]`    | current  | Insertion order = join order. |
-| `host_id`                | `str \| null`     | current  | Set to the first joiner; never changes. Only the host can trigger `POST /next_phase` and `POST /select_narrator`. |
+| `host_id`                | `str \| null`     | current  | Set to the first joiner; may change via `POST /transfer_host` or automatic failover. The host (and any co-host) can trigger `POST /next_phase`; only the host can `start_game`, `set_narrator_queue`, `set_cohost`, `transfer_host`. |
+| `cohost_ids`             | `list[str]`       | current  | Co-hosts (any number, nomination order). Each can `next_phase`, `skip_player`, `remove_player` (not the host, not themselves) and step down via `POST /set_cohost`. |
+| `previous_host_id`       | `str \| null`     | current  | Set when the host was replaced automatically; if that player pings/reconnects they regain host and the replacement becomes co-host. Cleared by a manual transfer or removal. |
+| `host_check_deadline`    | `float \| null`   | current  | Unix time. Set 90 s after the host goes silent; the host must press "Sono qui" (`POST /host_alive`) before it expires or the role passes on. |
 | `narrator_id`            | `str \| null`     | current  | Set by the host in `SELECT_NARRATOR` (`POST /select_narrator`); cleared on round reset. |
 | `narrator_confirmed`     | `bool`            | current  | `False` after `select_narrator`; set `True` by the designated narrator via `POST /confirm_narrator`. Host can advance `SELECT_NARRATOR → TURN_SUBMISSION` with `/next_phase` only when this is `True`. Cleared on round reset. |
 | `cards_on_table`         | `list[int]`       | current  | Submission order. Cleared on round reset. |
@@ -57,7 +61,7 @@ Minimum Player shape required for any future state to remain valid:
 | `votes_per_player`       | `int`             | current  | Max votes a non-narrator player may cast (1 or 2). Set at game creation (`POST /create_game {votes_per_player}`). Default `1`. Exposed in every broadcast so the frontend can render the vote grid correctly. |
 | `last_base_delta`        | `dict[str, int]`  | current  | Per-player point change from the last `SCORE_BASE` application, keyed by `player_id`. Populated by the rules engine; cleared on round reset. Used for the base scoring UI. |
 | `last_bonus_delta`       | `dict[str, int]`  | current  | Per-player point change from the last `SCORE_BONUS` application, keyed by `player_id`. Populated by the rules engine; cleared on round reset. Used for the bonus scoring UI. |
-| `qr_code`                | `str \| null`     | current  | Base64 PNG data URI (`data:image/png;base64,...`) for a QR code linking to `https://{DIXIT_APP_DOMAIN}/join/{game_id}`. Set once at game creation; `null` only if generation failed. **Stripped by `game_wire`** — never included in WS broadcasts or any REST response other than `POST /create_game`. |
+| `qr_code`                | `str \| null`     | current  | Base64 PNG data URI (`data:image/png;base64,...`) for a QR code linking to `{request_base_url}/join/{game_id}` (fallback: `https://{DIXIT_APP_DOMAIN}/join/{game_id}`). Set once at game creation; `null` only if generation failed. **Stripped by `game_wire`** — never included in WS broadcasts or any REST response other than `POST /create_game`. |
 
 ---
 
@@ -83,7 +87,7 @@ All other fields in the wire `game` object come from the serialized
 
 | Variable           | Default       | Description |
 |--------------------|---------------|-------------|
-| `DIXIT_APP_DOMAIN` | `"localhost"` | Domain used to build the URL embedded in the QR code: `https://{domain}/join/{game_id}`. Override in production so QR codes point to the public URL. |
+| `DIXIT_APP_DOMAIN` | `"localhost"` | Fallback domain for the QR URL (`https://{domain}/join/{game_id}`), used only when the request base URL is not available. |
 
 ---
 

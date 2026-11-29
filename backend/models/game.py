@@ -27,6 +27,9 @@ class Player(BaseModel):
     # heartbeat scan task in backend.services.heartbeat.
     connected: bool = True
     last_seen: float = Field(default_factory=time.time)
+    # Set by the host ("skip player") for the current round only: the player
+    # no longer blocks declaration/voting/scoring. Cleared on round reset.
+    skipped: bool = False
 
 
 class Game(BaseModel):
@@ -35,6 +38,16 @@ class Game(BaseModel):
     id: str
     players: list[Player] = Field(default_factory=list)
     host_id: Optional[str] = None
+    # Co-hosts (any number, in nomination order): may advance the game and
+    # skip/remove players, but cannot start the game, order narrators or
+    # manage host roles.
+    cohost_ids: list[str] = Field(default_factory=list)
+    # Set when the host was replaced automatically after going silent: if that
+    # player comes back, they regain host and the replacement becomes co-host.
+    previous_host_id: Optional[str] = None
+    # Unix time. While set, the host has been silent and must explicitly
+    # confirm ("Sono qui") before it expires, otherwise the role is passed on.
+    host_check_deadline: Optional[float] = None
     narrator_id: Optional[str] = None
     phase: GamePhase = GamePhase.LOBBY
     # Sub-step within TURN_SUBMISSION phase. When phase != TURN_SUBMISSION,

@@ -4,7 +4,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.models.constants import MAX_CARD_NUMBER, MIN_CARD_NUMBER
@@ -48,6 +48,31 @@ class StartGameRequest(_Body):
 
 
 class NextPhaseRequest(_Body):
+    game_id: GameIdField
+    player_id: PlayerIdField
+
+
+class ManagePlayerRequest(_Body):
+    game_id: GameIdField
+    player_id: PlayerIdField  # the requester (must be the host)
+    target_id: PlayerIdField
+
+
+class SetCohostRequest(_Body):
+    game_id: GameIdField
+    player_id: PlayerIdField
+    target_id: PlayerIdField
+    enabled: bool = True  # true = make co-host, false = remove co-host role
+
+
+class TransferHostRequest(_Body):
+    game_id: GameIdField
+    player_id: PlayerIdField
+    target_id: PlayerIdField
+    leave: bool = False  # host pressed "Leave": also remove them from the game
+
+
+class HostAliveRequest(_Body):
     game_id: GameIdField
     player_id: PlayerIdField
 
@@ -113,12 +138,13 @@ def list_rulesets() -> list[dict[str, str]]:
 
 
 @router.post("/create_game")
-def create_game(body: CreateGameRequest) -> dict[str, Any]:
+def create_game(body: CreateGameRequest, request: Request) -> dict[str, Any]:
     try:
         game, player = game_service.create_game_with_host(
             nickname=body.nickname,
             ruleset=body.ruleset,
             votes_per_player=body.votes_per_player,
+            base_url=str(request.base_url),
         )
     except ValueError as exc:
         raise _http_from_value_error(exc) from exc
@@ -179,6 +205,63 @@ async def set_narrator_queue(body: SetNarratorQueueRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise _http_from_value_error(exc) from exc
     await ws_routes.notify_game_room(game, "phase_changed")
+    return {"game": _game_json(game)}
+
+
+@router.post("/skip_player")
+async def skip_player(body: ManagePlayerRequest) -> dict[str, Any]:
+    try:
+        game = game_service.skip_player(body.game_id, body.player_id, body.target_id)
+    except game_service.DuplicateCardError as exc:
+        await ws_routes.notify_game_error(exc.game, exc.error, str(exc))
+        return {"game": _game_json(exc.game)}
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "player_skipped")
+    return {"game": _game_json(game)}
+
+
+@router.post("/remove_player")
+async def remove_player(body: ManagePlayerRequest) -> dict[str, Any]:
+    try:
+        game = game_service.remove_player(body.game_id, body.player_id, body.target_id)
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "player_removed")
+    return {"game": _game_json(game)}
+
+
+@router.post("/set_cohost")
+async def set_cohost(body: SetCohostRequest) -> dict[str, Any]:
+    try:
+        game = game_service.set_cohost(
+            body.game_id, body.player_id, body.target_id, enabled=body.enabled
+        )
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "cohost_changed")
+    return {"game": _game_json(game)}
+
+
+@router.post("/transfer_host")
+async def transfer_host(body: TransferHostRequest) -> dict[str, Any]:
+    try:
+        game = game_service.transfer_host(
+            body.game_id, body.player_id, body.target_id, leave=body.leave
+        )
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "host_changed")
+    return {"game": _game_json(game)}
+
+
+@router.post("/host_alive")
+async def host_alive(body: HostAliveRequest) -> dict[str, Any]:
+    try:
+        game = game_service.confirm_host_alive(body.game_id, body.player_id)
+    except ValueError as exc:
+        raise _http_from_value_error(exc) from exc
+    await ws_routes.notify_game_room(game, "game_state")
     return {"game": _game_json(game)}
 
 

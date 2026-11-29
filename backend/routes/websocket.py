@@ -163,6 +163,8 @@ async def _handle_client_action(
             await _reject_recovery(ws)
             return
         _attach_player_socket(game_id, player_id, ws)
+        # A host replaced while away gets the role back (replacement -> co-host).
+        game_service.restore_previous_host(game, player_id)
         # Full snapshot to the reconnecting socket, then tell the room.
         await ws.send_text(
             json.dumps({"event": "game_state", "game": game_wire(game)})
@@ -178,6 +180,8 @@ async def _handle_client_action(
                 try:
                     game_service.touch_player(game, player_id)
                     _attach_player_socket(game_id, player_id, ws)
+                    if game_service.restore_previous_host(game, player_id):
+                        await notify_game_room(game, "host_changed")
                 except ValueError:
                     # Unknown player — ignore the ping; the client will either
                     # reconnect with a valid token or fall back to the join

@@ -30,7 +30,7 @@ def transition_phase(game: Game, requester_id: str, to_phase: GamePhase) -> Game
         raise ValueError(
             "Cannot change phase: this game has no host yet (wait for a player to join)."
         )
-    if requester_id != game.host_id:
+    if requester_id != game.host_id and requester_id not in game.cohost_ids:
         raise ValueError(
             "Only the host can change the game phase. "
             f"Requester {requester_id!r} is not the host."

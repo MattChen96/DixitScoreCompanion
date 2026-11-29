@@ -70,7 +70,10 @@ class OdysseyRules(StandardDixitRules):
         narrator_card = narrator.card_played
         assert narrator_card is not None
 
-        voters = [p for p in self._players_sorted(game) if p.id != game.narrator_id]
+        voters = [
+            p for p in self._players_sorted(game)
+            if p.id != game.narrator_id and not p.skipped
+        ]
         correct: list["Player"] = [p for p in voters if narrator_card in p.votes]
         n_voters = len(voters)
         n_correct = len(correct)
@@ -81,7 +84,7 @@ class OdysseyRules(StandardDixitRules):
             # Fail condition: same as standard rules.
             narrator.score += self._cfg.fail_all_points
             for p in self._players_sorted(game):
-                if p.id != game.narrator_id:
+                if p.id != game.narrator_id and not p.skipped:
                     p.score += self._cfg.fail_others_points
         else:
             narrator.score += self._cfg.narrator_points

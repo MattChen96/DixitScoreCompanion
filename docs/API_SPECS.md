@@ -40,7 +40,7 @@ serialized, and the projection is augmented with `available_actions` and
 
 | Method | Path              | Status  | Body                                        | Returns                                   |
 |--------|-------------------|---------|---------------------------------------------|-------------------------------------------|
-| POST   | `/create_game`    | current | `{ruleset?: str, votes_per_player?: int}` (defaults `"standard"`, `1`; `votes_per_player` 1 or 2) | `{"game_id": str, "qr_code": str}` — `qr_code` is a base64 PNG data URI (`data:image/png;base64,...`) encoding the URL `https://{DIXIT_APP_DOMAIN}/join/{game_id}`. Fails `400` on unknown `ruleset`. `qr_code` is **never** included in WS broadcasts or any other REST response (stripped by `game_wire`). |
+| POST   | `/create_game`    | current | `{ruleset?: str, votes_per_player?: int}` (defaults `"standard"`, `1`; `votes_per_player` 1 or 2) | `{"game_id": str, "qr_code": str}` — `qr_code` is a base64 PNG data URI (`data:image/png;base64,...`) encoding the URL `{request_base_url}/join/{game_id}` (same origin the client used, i.e. the "copy link" URL; falls back to `https://{DIXIT_APP_DOMAIN}` if no base URL is available). Fails `400` on unknown `ruleset`. `qr_code` is **never** included in WS broadcasts or any other REST response (stripped by `game_wire`). |
 | POST   | `/join_game`      | current | `{game_id, nickname}`                       | `{player_id, game_id, recovery_token, game}` — the **only** response carrying `recovery_token` |
 | POST   | `/start_game`     | current | `{game_id, player_id}` (host only)          | `{game}` — requires ≥ 3 players, transitions `LOBBY → SELECT_NARRATOR` |
 | POST   | `/select_narrator`| current | `{game_id, player_id, narrator_id}` (host)  | `{game}` — **phase stays** `SELECT_NARRATOR`; sets `narrator_id`, `narrator_confirmed = false`. Room WS: `narrator_selected` |
@@ -54,6 +54,24 @@ serialized, and the projection is augmented with `available_actions` and
 | POST   | `/submit_card`    | current | `{game_id, player_id, card_number}`         | `{game}`. Only allowed in `TURN_SUBMISSION` phase with `submission_step == declaration`. On duplicate card number (detected when all players declared): declarations are reset and `game_error` / `duplicate_cards` is broadcast (HTTP 200 with the post-reset `game`). When all players declare unique cards, `submission_step` auto-advances to `voting`. |
 | POST   | `/submit_vote`    | current | `{game_id, player_id, card_number}`         | `{game}`. Only allowed in `TURN_SUBMISSION` phase with `submission_step == voting`. Appends `card_number` to `Player.votes`. Rejected if narrator, wrong phase/step, already at cap, duplicate, own card, or not on table. |
 | POST   | `/update_vote`    | current | `{game_id, player_id, card_numbers: list[int]}` | `{game}`. Only allowed in `TURN_SUBMISSION` phase with `submission_step == voting`. Replaces `Player.votes` with the given list. Rejected if wrong phase/step, narrator, `len(card_numbers) > Game.votes_per_player`, duplicates, own card, or any card not on the table. |
+
+### 1.3.1 Host player management
+
+| Method | Path              | Status  | Body                                        | Returns / notes                           |
+|--------|-------------------|---------|---------------------------------------------|-------------------------------------------|
+| POST   | `/skip_player`    | current | `{game_id, player_id, target_id}` (host only) | `{game}`. Only in `TURN_SUBMISSION`. Sets `Player.skipped = true` for the **current round only** (cleared on next round). The target cannot be the narrator or the host. A skipped player no longer blocks declaration/voting/scoring and cannot submit cards/votes. May broadcast `game_error` / `duplicate_cards` like `/submit_card`. Room WS: `player_skipped`. |
+| POST   | `/remove_player`  | current | `{game_id, player_id, target_id}` (host only) | `{game}`. From `TURN_SUBMISSION` onwards. Removes the target from `players` and `narrator_queue` for the whole game (host cannot be removed; ≥ 3 players must remain). If the round is not scored yet (`TURN_SUBMISSION`, `REVEAL_*`) it restarts at `TURN_SUBMISSION` / `declaration` (cards and votes cleared; if the narrator was removed, the next in queue becomes narrator). In `SCORING`/`LEADERBOARD`/`NEXT_ROUND` scores are kept. Room WS: `player_removed`; the removed client clears its session. |
+
+### 1.3.2 Host roles
+
+| Method | Path              | Status  | Body                                        | Returns / notes                           |
+|--------|-------------------|---------|---------------------------------------------|-------------------------------------------|
+| POST   | `/set_cohost`     | current | `{game_id, player_id, target_id, enabled?: bool}` (`enabled` defaults to `true`) | `{game}`. Host: add (`enabled: true`) or remove (`false`) any other player as co-host; several co-hosts may exist. A co-host may only remove themselves (`target_id` = own id, `enabled: false`). Room WS: `cohost_changed`. |
+| POST   | `/transfer_host`  | current | `{game_id, player_id, target_id, leave?: bool}` (host only) | `{game}`. New host = `target_id`; ex-host stays a normal player. With `leave: true` the ex-host is also removed (kept if the game started and only 3 players remain). Room WS: `host_changed`. |
+| POST   | `/host_alive`     | current | `{game_id, player_id}` (current host)       | `{game}`. Answers the "Sei ancora qui?" popup: clears `host_check_deadline`. |
+
+`skip_player` / `remove_player` (1.3.1) and `/next_phase` accept the **co-host** too; a co-host cannot remove themselves or the host.
+WS events added: `host_check` (a liveness check started), `host_changed`, `cohost_changed`. A replaced host regains the role on `ping` / `reconnect` (`host_changed`).
 
 Validation (Pydantic):
 

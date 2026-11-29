@@ -86,6 +86,26 @@
     });
   }
 
+  // My role in a game snapshot: "host" | "cohost" | "player" | null (no game).
+  function roleIn(game) {
+    if (!game || !state.playerId) return null;
+    if (game.host_id === state.playerId) return "host";
+    if ((game.cohost_ids || []).indexOf(state.playerId) !== -1) return "cohost";
+    return "player";
+  }
+
+  function notifyRoleChange(prev, next) {
+    if (!prev || !next || prev === next || state.leaving) return;
+    var msg = null;
+    if (next === "host") msg = "Ora sei l'host della partita.";
+    else if (prev === "host" && next === "cohost") msg = "L'host è tornato: ora sei co-host.";
+    else if (prev === "host") msg = "Non sei più l'host della partita.";
+    else if (next === "cohost") msg = "Sei stato nominato co-host.";
+    if (msg) {
+      try { window.alert(msg); } catch (e) {}
+    }
+  }
+
   function applyServerGame(msg) {
     if (msg.event === "error") {
       // The server rejects a bad recovery_token with detail "recovery_failed"
@@ -117,10 +137,24 @@
       return;
     }
     if (msg.game) {
+      // The host removed this player: drop the local session.
+      if (
+        state.playerId &&
+        !state.leaving &&
+        msg.game.players &&
+        !msg.game.players.some(function (p) { return p.id === state.playerId; })
+      ) {
+        clearSession();
+        showError("Sei stato rimosso dalla partita dall'host.");
+        render();
+        return;
+      }
+      var prevRole = roleIn(state.game);
       state.game = msg.game;
       state.reconnecting = false;
       showError("");
       render();
+      notifyRoleChange(prevRole, roleIn(state.game));
     }
   }
 
@@ -157,8 +191,18 @@
     }
   }
 
+  // True for the host AND the co-host: both can advance the game, skip and
+  // remove players. Start game / narrator ordering use isMainHost().
   function isHost() {
-    return state.game && state.playerId === state.game.host_id;
+    return !!(
+      state.game &&
+      (state.playerId === state.game.host_id ||
+        (state.game.cohost_ids || []).indexOf(state.playerId) !== -1)
+    );
+  }
+
+  function isMainHost() {
+    return !!(state.game && state.playerId === state.game.host_id);
   }
 
   function me() {
@@ -500,6 +544,7 @@
     state.game.players.forEach(function (p) {
       var li = document.createElement("li");
       var tag = p.id === state.game.host_id ? " (host)" : "";
+      if ((state.game.cohost_ids || []).indexOf(p.id) !== -1) tag = " (co-host)";
       if (p.id === state.playerId) tag += " — you";
       if (p.connected === false) tag += " — offline";
       li.textContent = p.nickname + tag;
@@ -508,7 +553,7 @@
   }
 
   function renderLobby() {
-    if (isHost()) {
+    if (isMainHost()) {
       var canStart = actions().indexOf("start_game") !== -1;
       var joinUrl = location.protocol + "//" + location.host + "/join/" + encodeURIComponent(state.gameId);
       var qrHtml = state.newQrCode
@@ -561,7 +606,7 @@
   function renderNarratorOrdering() {
     var game = state.game;
     var players = game.players.slice();
-    var isHostPlayer = isHost();
+    var isHostPlayer = isMainHost();
 
     var items = players
       .map(function (p, idx) {
@@ -702,7 +747,7 @@
     }
 
     // ── Host view ───────────────────────────────────────────────────────────
-    if (isHost()) {
+    if (isMainHost()) {
       var canPick = actions().indexOf("select_narrator") !== -1;
       var canAdvance = actions().indexOf("next_phase") !== -1;
 
@@ -844,7 +889,7 @@
   function renderDeclarationStep(p, isNarrator, stepIndicator) {
     // Already declared - waiting for others
     if (p.card_played != null) {
-      var live = state.game.players.filter(function(pl) { return pl.connected; });
+      var live = state.game.players.filter(function(pl) { return pl.connected && !pl.skipped; });
       var declared = live.filter(function(pl) { return pl.card_played != null; });
       var waiting = live.length - declared.length;
       
@@ -1796,8 +1841,199 @@
     };
   }
 
+  // Host-only tools: skip a player for the current round / remove for good.
+  // Lives in #host-tools (outside #main) so no per-phase render needs changes.
+  var HOST_TOOLS_PHASES = [
+    "TURN_SUBMISSION", "REVEAL_VOTES", "REVEAL_NARRATOR",
+    "SCORING", "LEADERBOARD", "NEXT_ROUND",
+  ];
+
+  function hostToolAction(path, extraBody) {
+    var body = { game_id: state.gameId, player_id: state.playerId };
+    Object.keys(extraBody || {}).forEach(function (k) { body[k] = extraBody[k]; });
+    api(path, body)
+      .then(function (data) {
+        if (data && data.game) {
+          state.game = data.game;
+          showError("");
+          render();
+        }
+      })
+      .catch(function (e) { showError(e.message); });
+  }
+
+  function renderHostTools() {
+    var box = $("host-tools");
+    var g = state.game;
+    var show = g && state.playerId && isHost();
+    if (!show) {
+      state.hostToolsOpen = false;
+      box.innerHTML = "";
+      box.onclick = null;
+      return;
+    }
+    if (!state.hostToolsOpen) {
+      box.innerHTML =
+        '<button type="button" class="host-tools-toggle" data-act="open">Gestisci giocatori</button>';
+    } else {
+      var main = isMainHost();
+      var canRemoveNow = HOST_TOOLS_PHASES.indexOf(g.phase) !== -1;
+      var rows = g.players
+        .filter(function (p) { return p.id !== g.host_id && p.id !== state.playerId; })
+        .map(function (p) {
+          var idAttr = ' data-id="' + escapeHtml(p.id) + '" data-nick="' + escapeHtml(p.nickname) + '"';
+          var tags = [];
+          var isCoHost = (g.cohost_ids || []).indexOf(p.id) !== -1;
+          if (isCoHost) tags.push("co-host");
+          if (p.id === g.narrator_id) tags.push("narratore");
+          if (p.skipped) tags.push("saltato");
+          if (p.connected === false) tags.push("offline");
+          var canSkip =
+            g.phase === "TURN_SUBMISSION" && p.id !== g.narrator_id && !p.skipped;
+          var btns = "";
+          if (main) {
+            btns += isCoHost
+              ? '<button type="button" data-act="cohost-clear"' + idAttr + '>Togli co-host</button>'
+              : '<button type="button" data-act="cohost-set"' + idAttr + '>Rendi co-host</button>';
+            btns += '<button type="button" data-act="make-host"' + idAttr + '>Rendi host</button>';
+          }
+          if (canSkip) btns += '<button type="button" data-act="skip"' + idAttr + '>Salta</button>';
+          if (canRemoveNow) {
+            btns += '<button type="button" class="danger" data-act="remove"' + idAttr + '>Rimuovi</button>';
+          }
+          return (
+            '<div class="host-tools-row">' +
+            '<span class="host-tools-name">' + escapeHtml(p.nickname) +
+            (tags.length
+              ? ' <span class="host-tools-tag">(' + escapeHtml(tags.join(", ")) + ")</span>"
+              : "") +
+            "</span>" + btns +
+            "</div>"
+          );
+        })
+        .join("");
+      box.innerHTML =
+        '<div class="host-tools-panel">' +
+        '<p class="muted">"Salta" esclude il giocatore solo dal round corrente. ' +
+        '"Rimuovi" lo toglie dalla partita.</p>' +
+        rows +
+        (main
+          ? ""
+          : '<button type="button" data-act="cohost-stepdown" style="margin-top:0.6rem">Lascia il ruolo di co-host</button>') +
+        '<button type="button" data-act="close" style="margin-top:0.6rem">Chiudi</button>' +
+        "</div>";
+    }
+    box.onclick = function (ev) {
+      var b = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+      if (!b) return;
+      var act = b.getAttribute("data-act");
+      var id = b.getAttribute("data-id");
+      if (act === "open") { state.hostToolsOpen = true; renderHostTools(); }
+      else if (act === "close") { state.hostToolsOpen = false; renderHostTools(); }
+      else if (act === "skip") { hostToolAction("/skip_player", { target_id: id }); }
+      else if (act === "remove") {
+        if (window.confirm("Rimuovere " + b.getAttribute("data-nick") +
+            " dalla partita? Non potrà più rientrare.")) {
+          hostToolAction("/remove_player", { target_id: id });
+        }
+      }
+      else if (act === "cohost-set") {
+        hostToolAction("/set_cohost", { target_id: id, enabled: true });
+      }
+      else if (act === "cohost-clear") {
+        hostToolAction("/set_cohost", { target_id: id, enabled: false });
+      }
+      else if (act === "cohost-stepdown") {
+        hostToolAction("/set_cohost", { target_id: state.playerId, enabled: false });
+      }
+      else if (act === "make-host") {
+        if (window.confirm("Cedere il ruolo di host a " + b.getAttribute("data-nick") +
+            "? Resterai un giocatore normale.")) {
+          hostToolAction("/transfer_host", { target_id: id });
+        }
+      }
+    };
+  }
+
+  // Overlay: (1) "are you still there?" popup for the host while a liveness
+  // check is pending, (2) new-host chooser when the host presses Leave.
+  function leaveAndTransferHost(newHostId) {
+    state.leaving = true;
+    api("/transfer_host", {
+      game_id: state.gameId,
+      player_id: state.playerId,
+      target_id: newHostId,
+      leave: true,
+    })
+      .then(function () {
+        state.leaveChooserOpen = false;
+        clearSession();
+        state.leaving = false;
+        render();
+      })
+      .catch(function (e) {
+        state.leaving = false;
+        state.leaveChooserOpen = false;
+        showError(e.message);
+        render();
+      });
+  }
+
+  function renderOverlay() {
+    var el = $("overlay");
+    var g = state.game;
+    var main = isMainHost();
+    if (!g || !main) state.leaveChooserOpen = false;
+    if (g && main && state.leaveChooserOpen) {
+      var others = g.players.filter(function (p) { return p.id !== state.playerId; });
+      var coIds = g.cohost_ids || [];
+      others.sort(function (a, b) {
+        return (coIds.indexOf(b.id) !== -1 ? 1 : 0) - (coIds.indexOf(a.id) !== -1 ? 1 : 0);
+      });
+      el.innerHTML =
+        '<div class="overlay-panel"><p><strong>Scegli il nuovo host</strong></p>' +
+        '<p class="muted">Poi uscirai dalla partita.</p>' +
+        others.map(function (p) {
+          var isCo = coIds.indexOf(p.id) !== -1;
+          return '<button type="button" class="overlay-choice' + (isCo ? " highlight" : "") +
+            '" data-act="pick" data-id="' + escapeHtml(p.id) + '">' +
+            (isCo ? "★ " : "") + escapeHtml(p.nickname) +
+            (isCo ? " — co-host (consigliato)" : "") + "</button>";
+        }).join("") +
+        '<button type="button" data-act="cancel-leave">Annulla</button></div>';
+      el.className = "overlay";
+      el.onclick = function (ev) {
+        var b = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+        if (!b) return;
+        if (b.getAttribute("data-act") === "cancel-leave") {
+          state.leaveChooserOpen = false;
+          renderOverlay();
+        } else {
+          leaveAndTransferHost(b.getAttribute("data-id"));
+        }
+      };
+    } else if (g && main && g.host_check_deadline) {
+      el.innerHTML =
+        '<div class="overlay-panel"><p><strong>Sei ancora qui?</strong></p>' +
+        '<p class="muted">Non ho notizie da te da un po\'. Se non rispondi entro 90 ' +
+        "secondi il ruolo di host passerà a un altro giocatore.</p>" +
+        '<button type="button" class="primary" data-act="alive">Sono qui</button></div>';
+      el.className = "overlay";
+      el.onclick = function (ev) {
+        var b = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+        if (b && b.getAttribute("data-act") === "alive") hostToolAction("/host_alive", {});
+      };
+    } else {
+      el.className = "hidden";
+      el.innerHTML = "";
+      el.onclick = null;
+    }
+  }
+
   function render() {
     renderPhasePill();
+    renderHostTools();
+    renderOverlay();
     if (!state.gameId || !state.playerId) {
       renderJoin();
       return;
@@ -1848,6 +2084,30 @@
       renderWaiting("This phase is not shown in the companion yet.");
     }
   }
+
+  // Ask for confirmation before any "Leave" button runs its own handler.
+  // Capture phase on document fires before the button's onclick; stopping
+  // propagation there cancels the leave.
+  document.addEventListener(
+    "click",
+    function (ev) {
+      var t = ev.target;
+      if (!t || t.id !== "btn-leave") return;
+      // The host must hand over the role before leaving: show the chooser.
+      if (isMainHost() && state.game.players.length > 1) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        state.leaveChooserOpen = true;
+        renderOverlay();
+        return;
+      }
+      if (!window.confirm("Vuoi davvero uscire dalla partita?")) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    },
+    true
+  );
 
   function boot() {
     // Check for deep-link path /join/{game_id} (from a scanned QR code).

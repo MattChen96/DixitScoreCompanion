@@ -65,7 +65,7 @@ Every `Game` starts in `LOBBY` and loops from `NEXT_ROUND` back to
 
 Rules:
 
-* **Only the host** may trigger phase transitions via `POST /next_phase`
+* **Only the host (or the co-host)** may trigger phase transitions via `POST /next_phase`
   (and host-only endpoints `start_game`, `select_narrator`). The
   **designated narrator** must call `confirm_narrator` in
   `SELECT_NARRATOR` before the host can advance to `TURN_SUBMISSION`.
@@ -144,8 +144,11 @@ offline.
 * The **narrator must have a card on the table** before scoring is
   allowed. If the narrator drops before playing, the round pauses
   until they reconnect and play. No auto-override.
-* The **host** role never migrates. If the host drops, host-only
-  actions stall until they reconnect.
+* The **host** role can move (see `APP_STATE.md`, "Host roles"): the host may
+  hand it over (`POST /transfer_host`, also when pressing Leave), and a silent
+  host is asked "Sei ancora qui?" after 90 s and replaced after another 90 s
+  (co-host first, else the next player in join order). A replaced host who
+  comes back regains the role and the replacement becomes a co-host.
 * On reconnect, the player's previous state (phase position, score,
   `card_played`, `vote[s]`) is preserved exactly.
 
@@ -203,5 +206,5 @@ Clears:
 Preserves:
 
 * `Player.score` — cumulative across rounds.
-* `Game.players`, `Game.host_id` — immutable for the game's lifetime.
+* `Game.players`, `Game.host_id` — not reset by a round reset (host may change via the host roles, players only via host removal).
 * `Game.ruleset` — immutable.

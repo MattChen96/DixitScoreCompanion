@@ -45,8 +45,17 @@ def _expire_stale_players(game: Game, now: float) -> bool:
 async def _scan_once() -> None:
     # Players are never auto-disconnected: they are physically present in the
     # same room and will always use Leave explicitly if they want to exit.
-    # The heartbeat loop is kept alive for future use but performs no action.
-    pass
+    # The only automatic action is the HOST failover: a silent host is asked
+    # to confirm and, if they don't, the role passes to the co-host / next
+    # player (see game_service.check_host_liveness).
+    from backend.routes import websocket as ws_routes  # noqa: PLC0415 (avoid import cycle)
+    from backend.services import game_service  # noqa: PLC0415
+
+    now = time.time()
+    for game in list(store.games.values()):
+        event = game_service.check_host_liveness(game, now)
+        if event:
+            await ws_routes.notify_game_room(game, event)
 
 
 async def heartbeat_loop() -> None:

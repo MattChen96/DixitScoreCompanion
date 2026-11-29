@@ -422,8 +422,34 @@ mutations are synchronous and short.
   scoring validation refuses to advance the round; the flow resumes when
   they reconnect. Active, connected non-narrators do not block progress —
   only they are required to have played / voted for scoring to pass.
-* **No leave/kick.** Players cannot be removed from a game once joined. The
-  heartbeat task only flips `connected = false`; it never deletes players.
+* **Leave / skip / remove.** The client "Leave" button (small, with a
+  confirmation) only clears the local session; the player stays in the game
+  server-side. The host can use the "Gestisci giocatori" menu to **skip** a
+  player for the current round (`POST /skip_player`, `Player.skipped`, reset at
+  round reset) or **remove** them for the whole game (`POST /remove_player`).
+  The heartbeat task never deletes players.
+* **Host roles.**
+  * *Host*: `start_game`, `set_narrator_queue`, `next_phase`, `skip_player`,
+    `remove_player`, plus `set_cohost` (add/remove co-hosts) and `transfer_host`
+    (hand the role to any player; the ex-host stays a normal player).
+  * *Co-hosts* (`Game.cohost_ids`, any number): `next_phase`, `skip_player`,
+    `remove_player` (not the host, not themselves). Can only step down
+    (`POST /set_cohost` with their own id and `enabled: false`). No start /
+    narrator ordering.
+  * *Host presses Leave*: if other players exist, a chooser lists them (co-host
+    first, highlighted); `POST /transfer_host {leave: true}` hands over the role
+    and removes the ex-host (kept as a player if the game started and only 3
+    players remain; always removed in LOBBY / NARRATOR_ORDERING).
+  * *Involuntary exit*: the heartbeat scan (every 10 s) watches **only the host**.
+    After 90 s without ping/action it sets `host_check_deadline = now + 90`
+    and broadcasts `host_check`: the host's client shows "Sei ancora qui?" and
+    must press "Sono qui" (`POST /host_alive`; automatic pings do not count).
+    On expiry the role passes to the first recently-seen co-host else the next
+    player in join order who was recently seen (`host_changed`).
+    `previous_host_id` remembers the replaced host: when they ping/reconnect
+    they regain host and the replacement becomes a co-host.
+  * Caveat: a host whose phone sleeps > 90 s may be asked to confirm even if
+    still at the table.
 * **One game per `game_id`.** `game_id` collisions are statistically improbable
   (8 hex chars from uuid4) but not guarded; a collision would silently overwrite.
 * **No rate limiting** on REST or WebSocket.

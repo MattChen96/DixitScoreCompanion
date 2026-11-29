@@ -178,7 +178,7 @@ Covered in detail in `APP_STATE.md`. In brief:
 ### 5.1 Game creation with QR code
 
 * `POST /create_game` now returns `{game_id, qr_code}` where `qr_code` is a base64 PNG data URI.
-* The QR encodes `https://{DIXIT_APP_DOMAIN}/join/{game_id}`. `DIXIT_APP_DOMAIN` defaults to `"localhost"`.
+* The QR encodes `{request_base_url}/join/{game_id}`, the same URL as the "copy link" button. Only if no base URL is available does it fall back to `https://{DIXIT_APP_DOMAIN}/join/{game_id}` (`DIXIT_APP_DOMAIN` defaults to `"localhost"`).
 * The frontend shows a **"Lobby Creata"** screen with the QR image, the room code in text, a "Copia link" button, and a "Prosegui" button.
 * `qr_code` is stored in `Game.qr_code` but is **stripped by `game_wire`** — it is never sent in WS broadcasts.
 

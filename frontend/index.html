@@ -333,6 +333,86 @@
     }
     .narrator-name { flex: 1; font-size: 0.95rem; font-weight: 500; }
     .drag-handle { color: var(--muted); font-size: 1.1rem; flex-shrink: 0; }
+    /* Leave: secondary, low-priority action (small, borderless, set apart) */
+    #btn-leave {
+      display: block;
+      width: auto;
+      min-height: 0;
+      margin: 1.75rem auto 0 !important;
+      padding: 0.4rem 0.8rem;
+      border: none;
+      font-size: 0.8rem;
+      text-transform: none;
+      letter-spacing: 0;
+      text-decoration: underline;
+      opacity: 0.7;
+    }
+    /* Host-only tools (skip / remove players) */
+    #host-tools { margin-top: 1rem; }
+    #host-tools button {
+      min-height: 0;
+      padding: 0.4rem 0.7rem;
+      border: 1px solid #333a44;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    #host-tools .host-tools-toggle { display: block; margin: 0 auto; }
+    #host-tools .host-tools-panel {
+      padding: 0.75rem;
+      border: 1px solid #2a313c;
+      border-radius: var(--radius);
+    }
+    #host-tools .host-tools-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #2a313c;
+    }
+    #host-tools .host-tools-row { flex-wrap: wrap; }
+    #host-tools .host-tools-name { flex: 1 1 100%; font-size: 0.95rem; }
+    /* Full-screen modal used for the host "still there?" popup and new-host chooser */
+    #overlay.overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(0, 0, 0, 0.7);
+    }
+    #overlay .overlay-panel {
+      width: 100%;
+      max-width: 22rem;
+      padding: 1rem;
+      border-radius: var(--radius);
+      background: #1b2028;
+      border: 1px solid #333a44;
+    }
+    #overlay button {
+      display: block;
+      width: 100%;
+      min-height: var(--tap);
+      margin-top: 0.5rem;
+      border: 1px solid #333a44;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text, #fff);
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    #overlay button.highlight {
+      border-color: var(--accent);
+      background: rgba(255, 255, 255, 0.08);
+      font-weight: 700;
+    }
+    #overlay button.primary { background: var(--accent); border: none; color: #fff; }
+    #host-tools .host-tools-tag { color: var(--muted); font-size: 0.8rem; }
+    #host-tools button.danger { color: #e5736b; border-color: #6b3a37; }
     .hidden { display: none !important; }
     /* Utility class: uppercase important keywords */
     .keyword { text-transform: uppercase; font-weight: 700; letter-spacing: 0.03em; }
@@ -343,6 +423,8 @@
   <h1>Dixit companion</h1>
   <div id="phase-pill" class="phase-pill hidden"></div>
   <main id="main"></main>
+  <div id="host-tools"></div>
+  <div id="overlay" class="hidden"></div>
   <p id="error" class="error hidden" role="alert"></p>
   <!-- Hidden elements used by the QR scanner (camera + canvas) -->
   <video id="qr-video" style="display:none" playsinline muted></video>
