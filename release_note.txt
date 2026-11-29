@@ -1,0 +1,61 @@
+DIXIT SCORE COMPANION - RELEASE NOTE
+Branch: feature/general-improvement
+
+NOVITA' PER I GIOCATORI
+
+1. QR code che punta alla partita giusta
+   Il QR code generato alla creazione della partita ora punta allo stesso
+   indirizzo del pulsante "copia link" (es. http://192.168.1.5:8000/join/ID)
+   e non piu' a localhost. Per usarlo da altri telefoni, il creatore deve
+   aprire l'app dall'indirizzo di rete del PC e non da localhost.
+
+2. Uscita dalla partita ("Leave")
+   - Prima di uscire compare una conferma.
+   - Il pulsante e' piu' piccolo, senza bordo e staccato dagli altri, cosi'
+     non sembra un'azione principale.
+   - Uscire cancella solo la sessione locale: il giocatore resta nella
+     partita lato server finche' l'host non lo salta o lo rimuove.
+
+3. Menu "Gestisci giocatori" (solo host e co-host)
+   - Salta: esclude un giocatore bloccato solo dal round corrente (non
+     blocca piu' dichiarazione carte, voti e punteggio; non prende punti per
+     il round). Non disponibile sul narratore.
+   - Rimuovi: toglie un giocatore dalla partita per sempre, anche dalla coda
+     dei narratori. Se il round non e' ancora stato punteggiato, riparte.
+     Servono almeno 3 giocatori a partita avviata. Disponibile anche in
+     LOBBY (senza il limite dei 3 giocatori) ma non durante l'ordinamento dei
+     narratori.
+   - Il giocatore rimosso torna alla schermata iniziale con un messaggio.
+
+4. Co-host (anche piu' di uno)
+   - L'host puo' nominare o togliere co-host dal menu.
+   - Il co-host puo': far avanzare la partita, saltare e rimuovere altri
+     giocatori. Non puo': avviare la partita, ordinare i narratori, nominare
+     co-host, cedere l'host, rimuovere l'host o rimuovere se' stesso dalla
+     partita. Puo' lasciare il proprio ruolo di co-host.
+
+5. Cessione dell'host
+   - L'host puo' cedere il ruolo a qualsiasi giocatore ("Rendi host"); resta
+     un giocatore normale. Il nuovo host puo' cederlo a sua volta.
+   - Se l'host preme Leave, sceglie il nuovo host da una lista (i co-host in
+     cima, evidenziati) e viene rimosso dalla partita. Con soli 3 giocatori a
+     partita avviata resta tra i giocatori.
+
+6. Passaggio automatico dell'host
+   - Se l'host non da' segni di vita per 90 secondi compare il popup "Sei
+     ancora qui?"; ha altri 90 secondi per premere "Sono qui".
+   - Se non risponde, il ruolo passa al primo co-host attivo, altrimenti al
+     giocatore successivo nell'ordine di ingresso.
+   - Se l'ex host torna, riprende il ruolo di host e chi lo sostituiva
+     diventa co-host.
+   - I giocatori ricevono un avviso quando il proprio ruolo cambia.
+
+NOTE E LIMITI
+- Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
+  popup anche se e' ancora al tavolo.
+- Gli altri giocatori non vengono mai segnati offline in automatico.
+- Nuove API: POST /skip_player, /remove_player, /set_cohost, /transfer_host,
+  /host_alive. Nuovi eventi WebSocket: player_skipped, player_removed,
+  cohost_changed, host_changed, host_check. I campi esistenti non cambiano;
+  si aggiungono Player.skipped e Game.cohost_ids, previous_host_id,
+  host_check_deadline.

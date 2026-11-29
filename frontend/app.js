@@ -1927,7 +1927,8 @@
         '<button type="button" class="host-tools-toggle" data-act="open">Gestisci giocatori</button>';
     } else {
       var main = isMainHost();
-      var canRemoveNow = HOST_TOOLS_PHASES.indexOf(g.phase) !== -1;
+      var canRemoveNow =
+        HOST_TOOLS_PHASES.indexOf(g.phase) !== -1 || g.phase === "LOBBY";
       var rows = g.players
         .filter(function (p) { return p.id !== g.host_id && p.id !== state.playerId; })
         .map(function (p) {

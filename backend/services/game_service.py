@@ -618,14 +618,16 @@ def remove_player(game_id: str, requester_id: str, target_id: str) -> Game:
     game = _require_game(game_id)
     if not _is_host_or_cohost(game, requester_id):
         raise ValueError("Only the host or co-host can remove a player")
-    if game.phase not in _REMOVE_PLAYER_PHASES:
-        raise ValueError("Players can only be removed once the game has started")
+    in_lobby = game.phase == GamePhase.LOBBY
+    if not in_lobby and game.phase not in _REMOVE_PLAYER_PHASES:
+        raise ValueError("Players cannot be removed during narrator ordering")
     target = _require_player(game, target_id)
     if target.id == game.host_id:
         raise ValueError("The host cannot be removed")
     if target.id == requester_id:
         raise ValueError("You cannot remove yourself from the game")
-    if len(game.players) <= 3:
+    # In the lobby fewer than 3 players is fine (start_game enforces the minimum).
+    if not in_lobby and len(game.players) <= 3:
         raise ValueError("At least 3 players required")
 
     _apply_player_removal(game, target)

@@ -1,0 +1,68 @@
+DIXIT SCORE COMPANION - CHANGE LOG
+Branch: feature/general-improvement
+
+== Fix: QR code verso localhost ==
+backend/services/game_service.py
+  - _generate_qr_code(game_id, base_url=None): usa base_url se presente,
+    altrimenti DIXIT_APP_DOMAIN (fallback localhost).
+  - create_game_with_host(..., base_url=None): nuovo parametro opzionale.
+backend/routes/game.py
+  - /create_game passa request.base_url al service.
+
+== Pulsante Leave ==
+frontend/index.html
+  - Stile #btn-leave: piccolo, senza bordo, centrato, piu' margine sopra.
+frontend/app.js
+  - Listener in capture su #btn-leave: confirm() prima di uscire (nessuna
+    modifica ai ~25 onclick esistenti).
+
+== Salta / Rimuovi giocatore ==
+backend/models/game.py
+  - Player.skipped (azzerato a ogni round).
+backend/services/game_service.py
+  - skip_player, remove_player, _apply_player_removal (helper riusato),
+    _require_not_skipped; submit_card / submit_vote / update_vote rifiutano
+    i giocatori saltati.
+  - Controlli che ignorano i saltati: _all_active_declared, next_phase,
+    available_actions.
+  - remove_player accetta anche LOBBY (senza minimo di 3 giocatori); resta
+    vietato in NARRATOR_ORDERING.
+backend/rules/standard_dixit.py, backend/rules/odyssey_rules.py
+  - Saltati esclusi da votanti e da fail_others_points.
+backend/routes/game.py
+  - POST /skip_player, POST /remove_player.
+frontend/app.js, frontend/index.html
+  - Menu "Gestisci giocatori" (#host-tools); il giocatore rimosso viene
+    riportato alla schermata iniziale.
+
+== Co-host, cessione e passaggio automatico host ==
+backend/models/game.py
+  - Game.cohost_ids (lista), previous_host_id, host_check_deadline.
+backend/services/game_service.py
+  - set_cohost, transfer_host, confirm_host_alive, check_host_liveness,
+    restore_previous_host, _pick_successor, _is_host_or_cohost.
+  - HOST_SILENCE_S = 90, HOST_CONFIRM_S = 90.
+backend/services/state_machine.py
+  - transition_phase accetta anche i co-host.
+backend/services/heartbeat.py
+  - _scan_once controlla solo l'host (failover); gli altri non vengono mai
+    segnati offline.
+backend/routes/game.py
+  - POST /set_cohost, /transfer_host, /host_alive.
+backend/routes/websocket.py
+  - Ripristino dell'host sostituito su ping / reconnect.
+frontend/app.js
+  - isHost() include i co-host; isMainHost() per avvio e ordine narratori.
+  - Overlay: popup "Sei ancora qui?" e scelta del nuovo host all'uscita.
+  - Avvisi di cambio ruolo; pulsanti Rendi co-host / Togli co-host / Rendi
+    host nel menu.
+frontend/index.html
+  - Contenitori #host-tools e #overlay con relativo CSS.
+
+== Documentazione ==
+docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
+docs/CURRENT_STATE.md, docs/GAME_FLOW.md
+  - Aggiornati per QR code, salta/rimuovi, ruoli host e failover.
+
+== File aggiunti ==
+release_note.txt, change_log.txt
