@@ -101,6 +101,12 @@ frontend/app.js
   - renderRoomId(): mostra "Stanza <state.gameId>" o nasconde l'elemento;
     chiamata in render() dopo renderPhasePill().
 
+== Ruolo del narratore a inizio round ==
+frontend/app.js
+  - renderDeclarationStep: roleBanner ("You are the storyteller" per il
+    narratore, "The storyteller is <nickname>" per gli altri) mostrato sopra
+    la griglia carte e nella schermata "Your declared card". Stili inline.
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md

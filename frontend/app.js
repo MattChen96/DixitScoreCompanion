@@ -904,6 +904,22 @@
 
   // Declaration sub-step: player declares which card they played
   function renderDeclarationStep(p, isNarrator, stepIndicator) {
+    // Role banner: big title for the storyteller, small note for the others
+    var roleBanner = "";
+    if (isNarrator) {
+      roleBanner =
+        '<p style="margin:0 0 1rem;font-size:1.4rem;font-weight:700;text-align:center">You are the storyteller</p>';
+    } else {
+      var narrator = state.game.players.find(function (pl) {
+        return pl.id === state.game.narrator_id;
+      });
+      if (narrator) {
+        roleBanner =
+          '<p class="muted" style="margin:0 0 0.75rem;font-size:0.85rem">The storyteller is ' +
+          escapeHtml(narrator.nickname) + '</p>';
+      }
+    }
+
     // Already declared - waiting for others
     if (p.card_played != null) {
       var live = state.game.players.filter(function(pl) { return pl.connected && !pl.skipped; });
@@ -915,7 +931,7 @@
         : "All cards declared! Validating…";
 
       $("main").innerHTML =
-        '<div class="panel">' + stepIndicator +
+        '<div class="panel">' + stepIndicator + roleBanner +
         '<p class="muted">' + escapeHtml(statusMsg) + '</p>' +
         '<div class="declared-card-banner">' +
         '<div class="card-number">' + escapeHtml(String(p.card_played)) + '</div>' +
@@ -940,7 +956,7 @@
     }
 
     $("main").innerHTML =
-      '<div class="panel">' + stepIndicator +
+      '<div class="panel">' + stepIndicator + roleBanner +
       '<p class="muted">Select the card number you played:</p>' +
       '<div class="card-picker-grid">' + gridBtns + '</div>' +
       '<button type="button" class="ghost" id="btn-leave">Leave</button></div>';

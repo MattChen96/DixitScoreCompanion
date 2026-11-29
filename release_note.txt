@@ -78,6 +78,12 @@ NOVITA' PER I GIOCATORI
    - Non compare nelle schermate di creazione e ingresso, perche' la stanza
      non esiste ancora.
 
+11. Ruolo del narratore a inizio round
+   - Nella prima schermata del round (dichiarazione della carta) il
+     narratore vede in grande "You are the storyteller".
+   - Gli altri giocatori vedono in piccolo "The storyteller is <nickname>".
+   - La scritta resta anche dopo aver dichiarato la carta.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.
