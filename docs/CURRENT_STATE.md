@@ -93,7 +93,10 @@ single guided flow:
 * **Vote preview (UI state)**: the frontend intercepts card selection and
   shows a VOTE_PREVIEW confirmation screen before calling `update_vote`.
   The player's declared card is shown in a banner to distinguish it from
-  the vote selection. Clicking "Change" returns to the grid; clicking
+  the vote selection. The number is hidden by default (`••`) on the
+  declaration screen and on every voting screen (also in the "(yours)"
+  label of the grid); an eye icon next to it shows/hides it, and it goes
+  back to hidden at every screen change. Clicking "Change" returns to the grid; clicking
   "Confirm" submits.
 
 ---

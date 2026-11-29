@@ -107,6 +107,17 @@ frontend/app.js
     narratore, "The storyteller is <nickname>" per gli altri) mostrato sopra
     la griglia carte e nella schermata "Your declared card". Stili inline.
 
+== Carta giocata nascosta di default ==
+frontend/app.js
+  - Nuovi helper syncBannerScreen(), declaredCardBanner(), bindCardToggle():
+    banner della carta giocata con numero nascosto ("••") e icona occhio per
+    mostrarlo/nasconderlo; a ogni cambio schermata il numero torna nascosto.
+  - voteNumbersHidden parte a true (anche in resetPendingVote()).
+  - Usati in: schermata "Your declared card", griglia di voto, anteprima voto,
+    voto inviato. Nella griglia anche l'etichetta "(yours)" mostra "••".
+docs/CURRENT_STATE.md
+  - Descritto il comportamento del banner nascosto.
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md

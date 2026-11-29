@@ -37,12 +37,48 @@
   //   we should render VOTE_PREVIEW rather than the grid.
   var pendingVote = null;
   var previewReady = false;
-  var voteNumbersHidden = false;
+  var voteNumbersHidden = true;
+  var lastBannerScreen = null;
 
   function resetPendingVote() {
     pendingVote = null;
     previewReady = false;
-    voteNumbersHidden = false;
+    voteNumbersHidden = true;
+  }
+
+  // Ogni cambio di schermata riparte con i numeri nascosti.
+  function syncBannerScreen(screenId) {
+    if (lastBannerScreen !== screenId) {
+      lastBannerScreen = screenId;
+      voteNumbersHidden = true;
+    }
+  }
+
+  // Banner della carta giocata, nascosta di default, con occhio opzionale.
+  function declaredCardBanner(card, label, screenId, withToggle) {
+    syncBannerScreen(screenId);
+    if (card == null) return "";
+    var num = voteNumbersHidden ? "••" : escapeHtml(String(card));
+    var eye = "";
+    if (withToggle) {
+      eye = '<button type="button" id="btn-toggle-card" title="' +
+        (voteNumbersHidden ? "Show numbers" : "Hide numbers") + '" ' +
+        'style="background:none;border:none;cursor:pointer;font-size:1.1rem;padding:0;margin-left:0.5rem;line-height:1;vertical-align:middle">' +
+        (voteNumbersHidden ? "&#128584;" : "&#128065;") + "</button>";
+    }
+    return '<div class="declared-card-banner">' +
+      '<div class="card-number">' + num + eye + '</div>' +
+      '<div class="card-label">' + label + '</div></div>';
+  }
+
+  function bindCardToggle() {
+    var btn = document.getElementById("btn-toggle-card");
+    if (btn) {
+      btn.onclick = function() {
+        voteNumbersHidden = !voteNumbersHidden;
+        render();
+      };
+    }
   }
 
   function $(id) {
@@ -933,11 +969,9 @@
       $("main").innerHTML =
         '<div class="panel">' + stepIndicator + roleBanner +
         '<p class="muted">' + escapeHtml(statusMsg) + '</p>' +
-        '<div class="declared-card-banner">' +
-        '<div class="card-number">' + escapeHtml(String(p.card_played)) + '</div>' +
-        '<div class="card-label">Your declared card</div>' +
-        '</div>' +
+        declaredCardBanner(p.card_played, "Your declared card", "declared", true) +
         '<button type="button" class="ghost" id="btn-leave">Leave</button></div>';
+      bindCardToggle();
       $("btn-leave").onclick = function() { clearSession(); render(); };
       return;
     }
@@ -1050,6 +1084,7 @@
     var canAdvance = isHost() && actions().indexOf("next_phase") !== -1;
     var voteWord = votes.length === 1 ? "vote" : "votes";
 
+    syncBannerScreen("vote-submitted");
     var eyeIcon = voteNumbersHidden ? '&#128584;' : '&#128065;';
     var toggleTitle = voteNumbersHidden ? 'Show numbers' : 'Hide numbers';
     var toggleBtn = '<button type="button" id="btn-toggle-nums" title="' + toggleTitle + '" ' +
@@ -1061,12 +1096,7 @@
       return '<div class="vote-preview-card" style="min-width:8rem;">' + display + '</div>';
     }).join("");
 
-    var declaredNum = voteNumbersHidden ? '\u2022\u2022' : escapeHtml(String(declaredCard));
-    var declaredBanner = declaredCard != null
-      ? '<div class="declared-card-banner">' +
-        '<div class="card-number">' + declaredNum + '</div>' +
-        '<div class="card-label">Your played card</div></div>'
-      : '';
+    var declaredBanner = declaredCardBanner(declaredCard, "Your played card", "vote-submitted", false);
 
     var html = '<div class="panel">' + stepIndicator +
       declaredBanner +
@@ -1123,11 +1153,7 @@
 
     var voteWord = selection.length === 1 ? "vote" : "votes";
 
-    var declaredBanner = declaredCard != null
-      ? '<div class="declared-card-banner">' +
-        '<div class="card-number">' + escapeHtml(String(declaredCard)) + '</div>' +
-        '<div class="card-label">Your played card</div></div>'
-      : '';
+    var declaredBanner = declaredCardBanner(declaredCard, "Your played card", "vote-preview", true);
 
     $("main").innerHTML =
       '<div class="panel">' + stepIndicator +
@@ -1137,6 +1163,8 @@
       '<button type="button" class="primary" id="btn-confirm"' +
       (canSubmit ? "" : " disabled") + '>Confirm</button>' +
       '<button type="button" class="ghost" id="btn-change">Change</button></div>';
+
+    bindCardToggle();
 
     $("btn-confirm").onclick = function() {
       showError("");
@@ -1189,6 +1217,7 @@
         (selected.length > 0 ? " (" + selected.length + " selected):" : ":");
     }
 
+    syncBannerScreen("vote-grid");
     var btns = cards.map(function(c) {
       var isOwnCard = c === myCard;
       var isSelected = selected.indexOf(c) !== -1;
@@ -1197,18 +1226,14 @@
       var cls = "vote-btn" +
                 (isOwnCard ? " own-card" : "") +
                 (isSelected ? " selected" : "");
-      var label = isOwnCard ? c + "\u00a0(yours)" : String(c);
+      var label = isOwnCard ? (voteNumbersHidden ? "\u2022\u2022" : c) + "\u00a0(yours)" : String(c);
       return (
         '<button type="button" class="' + cls + '" data-card="' + c + '"' +
         (isDisabled ? " disabled" : "") + '>' + label + '</button>'
       );
     }).join("");
 
-    var declaredBanner = declaredCard != null
-      ? '<div class="declared-card-banner">' +
-        '<div class="card-number">' + escapeHtml(String(declaredCard)) + '</div>' +
-        '<div class="card-label">Your played card</div></div>'
-      : '';
+    var declaredBanner = declaredCardBanner(declaredCard, "Your played card", "vote-grid", true);
 
     var actionBtns;
     if (isOdyssey) {
@@ -1234,6 +1259,8 @@
       '<div class="vote-grid">' + btns + '</div>' +
       actionBtns +
       '<button type="button" class="ghost" id="btn-leave" style="margin-top:1rem">Leave</button></div>';
+
+    bindCardToggle();
 
     document.querySelectorAll(".vote-btn").forEach(function(btn) {
       btn.onclick = function() {

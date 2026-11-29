@@ -84,6 +84,14 @@ NOVITA' PER I GIOCATORI
    - Gli altri giocatori vedono in piccolo "The storyteller is <nickname>".
    - La scritta resta anche dopo aver dichiarato la carta.
 
+12. Carta giocata nascosta di default
+   - Il numero della carta che hai giocato e' nascosto ("••") nella schermata
+     di dichiarazione e in quelle di voto, cosi' gli altri al tavolo non lo
+     vedono per caso.
+   - Con l'icona dell'occhio accanto al numero lo mostri o lo nascondi.
+   - A ogni cambio di schermata il numero torna nascosto.
+   - Anche l'etichetta "(yours)" nella griglia di voto mostra "••".
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.
