@@ -29,6 +29,16 @@
       padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       max-width: 28rem;
       margin: 0 auto;
+      position: relative;
+    }
+    .room-id {
+      position: absolute;
+      top: max(18px, calc(env(safe-area-inset-top) + 6px));
+      right: max(16px, env(safe-area-inset-right));
+      font-size: 0.65rem;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      letter-spacing: 0.04em;
+      color: var(--muted);
     }
     h1 {
       font-size: 1.5rem;
@@ -443,6 +453,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 </head>
 <body>
+  <div id="room-id" class="room-id hidden"></div>
   <h1>Dixit companion</h1>
   <div id="phase-pill" class="phase-pill hidden"></div>
   <main id="main"></main>

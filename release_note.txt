@@ -72,6 +72,12 @@ NOVITA' PER I GIOCATORI
      azioni (co-host, Rendi host, QR rientro, Salta, Rimuovi), una per riga.
      Un solo menu aperto alla volta; si chiude dopo l'azione.
 
+10. ID della stanza sempre visibile
+   - In alto a destra, sulla riga del titolo, compare "Stanza <ID>" in
+     piccolo e in grigio, in ogni schermata dalla lobby in poi.
+   - Non compare nelle schermate di creazione e ingresso, perche' la stanza
+     non esiste ancora.
+
 NOTE E LIMITI
 - Un host con lo schermo bloccato per piu' di 90 secondi puo' ricevere il
   popup anche se e' ancora al tavolo.

@@ -93,6 +93,14 @@ frontend/app.js
 frontend/index.html
   - Nuove regole CSS .host-tools-player / -head / -pname / -more / -actions.
 
+== ID stanza in alto a destra ==
+frontend/index.html
+  - Nuovo #room-id con regola .room-id (position: absolute, 0.65rem,
+    monospace, colore --muted); body con position: relative.
+frontend/app.js
+  - renderRoomId(): mostra "Stanza <state.gameId>" o nasconde l'elemento;
+    chiamata in render() dopo renderPhasePill().
+
 == Documentazione ==
 docs/API_SPECS.md, docs/DATA_MODEL.md, docs/APP_STATE.md,
 docs/CURRENT_STATE.md, docs/GAME_FLOW.md

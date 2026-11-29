@@ -337,6 +337,16 @@
     pill.classList.remove("hidden");
   }
 
+  function renderRoomId() {
+    var el = $("room-id");
+    if (!state.gameId) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = "Stanza " + state.gameId;
+    el.classList.remove("hidden");
+  }
+
   // ---------------------------------------------------------------------------
   // QR scanner helpers
   // ---------------------------------------------------------------------------
@@ -2111,6 +2121,7 @@
 
   function render() {
     renderPhasePill();
+    renderRoomId();
     renderHostTools();
     renderOverlay();
     if (!state.gameId || !state.playerId) {
